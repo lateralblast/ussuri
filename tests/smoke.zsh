@@ -4518,6 +4518,79 @@ EOF
   check "and does not fail the login" "$( [[ -f "${H}/.ussuri/terminal.stamp" ]] && print yes )" "yes"
 }
 
+test_terminal_logging () {
+  new_home
+  : > "${LOG}"
+  # A script stub that logs its arguments and the session variable, and exits (so the shell it replaces is gone)
+  sed "s#__LOG__#${LOG}#" > "${STUBS}/script" << 'EOF'
+#!/bin/sh
+echo "script $* session=${USSURI_SESSION_LOG}" >> __LOG__
+exit 0
+EOF
+  chmod +x "${STUBS}/script"
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM="$1" "${@:2}" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  login Apple_Terminal
+  check "logging is off unless TERMINAL_LOGGING=true" "$( calls script )" "0"
+  login "" TERMINAL_LOGGING=true
+  check "another terminal is not logged" "$( calls script )" "0"
+  login Apple_Terminal TERMINAL_LOGGING=true
+  check "Terminal.app with TERMINAL_LOGGING=true starts script once" "$( calls script )" "1"
+  check "it appends to a session file in the logs folder" "$( grep -c "^script -q -a ${H}/.ussuri/logs/terminal-[0-9-]*-[0-9]*.log " "${LOG}" )" "1"
+  check "and tells the shell it started under it" "$( grep -c "session=${H}/.ussuri/logs/terminal-" "${LOG}" )" "1"
+  check "the session file exists" "$( nfiles "${H}/.ussuri/logs/terminal-*.log" )" "1"
+  check "the folder is private" "$( stat -c '%a' "${H}/.ussuri/logs" 2> /dev/null || stat -f '%Lp' "${H}/.ussuri/logs" )" "700"
+  check "and the file" "$( stat -c '%a' ${H}/.ussuri/logs/terminal-*.log 2> /dev/null || stat -f '%Lp' ${H}/.ussuri/logs/terminal-*.log )" "600"
+  login Apple_Terminal TERMINAL_LOGGING=true USSURI_SESSION_LOG=/x/already.log
+  check "a shell already under script does not start another" "$( calls script )" "1"
+  login Apple_Terminal TERMINAL_LOGGING=true
+  check "each new session gets its own file" "$( nfiles "${H}/.ussuri/logs/terminal-*.log" )" "2"
+  rm -f "${STUBS}/script"
+}
+
+test_log_guard () {
+  new_home
+  local out
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG=/x/already.log \
+    PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
+lines=( "cat ~/.ussuri/logs/a.log" "tail -f ${HOME}/.ussuri/logs/a.log" "ls ~/.ussuri/logs" "cat notes.txt" "less ~/.ussuri/logs/a.log | head" "rm ~/.ussuri/logs/old.log.gz" )
+for l in "${lines[@]}"; do ussuri_log_refused "$l"; print -rn -- "$? "; done
+print -r -- "widget=${widgets[accept-line]}"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
+  check "a line that reads the log folder is refused, and ls or rm are not" "${out%% widget=*}" "0 0 1 1 0 1"
+  check "the guard is the accept-line widget in a logged session" "${out##*widget=}" "user:ussuri_accept_line"
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal \
+    PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
+print -r -- "widget=${widgets[accept-line]}"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
+  check "outside a logged session the accept-line widget is left alone" "${out}" "widget=builtin"
+}
+
+test_session_export () {
+  new_home
+  : > "${LOG}"
+  mkdir -p "${H}/.ussuri/logs"
+  print -r -- "hello from the session" > "${H}/.ussuri/logs/terminal-test-1.log"
+  # An ansifilter stub that copies its input file (-i FILE), so the test does not need the real tool
+  sed "s#__LOG__#${LOG}#" > "${STUBS}/ansifilter" << 'EOF'
+#!/bin/sh
+echo "ansifilter $*" >> __LOG__
+while [ $# -gt 0 ]; do case "$1" in -i) shift; cat "$1"; exit 0 ;; esac; shift; done
+exit 1
+EOF
+  chmod +x "${STUBS}/ansifilter"
+  env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG="${H}/.ussuri/logs/terminal-test-1.log" \
+    PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1; ussuri-export > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  check "ussuri-export writes the session's log to exports under the same name" "$( cat "${H}/.ussuri/exports/terminal-test-1.txt" 2> /dev/null )" "hello from the session"
+  check "the export is only readable by you" "$( stat -c '%a' "${H}/.ussuri/exports/terminal-test-1.txt" 2> /dev/null || stat -f '%Lp' "${H}/.ussuri/exports/terminal-test-1.txt" )" "600"
+  check "and its folder too" "$( stat -c '%a' "${H}/.ussuri/exports" 2> /dev/null || stat -f '%Lp' "${H}/.ussuri/exports" )" "700"
+  rm -f "${STUBS}/ansifilter"
+}
+
 # Run
 
 make_stubs

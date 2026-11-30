@@ -214,6 +214,25 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   fi
 fi
 
+# TERMINAL_LOGGING=true, in Terminal.app: the interactive shell is started under script, which records everything the
+# session prints to a log of its own, named by the time and the process so no other session writes to it. The shell
+# script starts sees USSURI_SESSION_LOG and does not start another, so this happens once per session. The log holds
+# what was on screen (which can include secrets), so the directory and the file are only readable by you
+
+TERMINAL_LOGGING="${TERMINAL_LOGGING:-false}"
+if [[ "${TERMINAL_LOGGING}" = "true" ]] && [[ -o interactive ]] && [[ "${TERM_PROGRAM}" = "Apple_Terminal" ]] \
+  && [[ -z "${USSURI_SESSION_LOG}" ]] && (( $+commands[script] )) && (( $+builtins[strftime] )); then
+  strftime -s LOG_STAMP '%Y%m%d-%H%M%S' "${EPOCHSECONDS}"
+  export USSURI_SESSION_LOG="${HOME_DIR}/.ussuri/logs/terminal-${LOG_STAMP}-$$.log"
+  # The directory and the file are made under umask 077 in a subshell, so the session's own files keep the usual umask
+  if ! ( umask 077; mkdir -p "${USSURI_SESSION_LOG:h}" && : >> "${USSURI_SESSION_LOG}" ) 2> /dev/null; then
+    unset USSURI_SESSION_LOG
+  fi
+  if [[ -n "${USSURI_SESSION_LOG}" ]]; then
+    exec command script -q -a "${USSURI_SESSION_LOG}" "${commands[zsh]:-zsh}" -i
+  fi
+fi
+
 SCRIPT_NAME="ussuri"
 START_DIR="${START_DIR:-none}"
 
@@ -4247,6 +4266,7 @@ print_config_template () {
 #TERMINAL_FONT=FiraCodeNF-Reg   # the font's PostScript name (see Terminal > Settings > Text)
 #TERMINAL_FONT_SIZE=12
 #TERMINAL_FONT_MAX_AGE=1        # days between checks of the Terminal.app font (--force checks now)
+#TERMINAL_LOGGING=true          # Terminal.app: record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included
 #ASSUME_YES=true            # never prompt: no debconf dialogs, Homebrew installer unattended, --confirm answered yes
 #DO_HISTORY=false           # leave history settings to the system
 #HISTORY_SIZE=50000         # lines kept in memory and in the history file
@@ -6304,6 +6324,45 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
     (( ${precmd_functions[(Ie)apply_terminal_title]} )) || precmd_functions+=( apply_terminal_title )
     # Claude Code would overwrite that title with its own, so tell it not to (set it to 0 to let it)
     export CLAUDE_CODE_DISABLE_TERMINAL_TITLE="${CLAUDE_CODE_DISABLE_TERMINAL_TITLE:-1}"
+  fi
+
+  # In a logged session, a line that reads the log folder is not run. The log is written from the terminal's output,
+  # so reading it from inside the session writes what it reads back into it, and it grows without end (cat did that)
+
+  if [[ -o interactive ]] && [[ -n "${USSURI_SESSION_LOG}" ]]; then
+    # 0 when the line names the log folder and a command that reads files, 1 otherwise (ls and rm are allowed)
+    ussuri_log_refused () {
+      local line="$1" word
+      [[ "${line}" == *".ussuri/logs"* ]] || return 1
+      for word in ${(z)line}; do
+        case "${word}" in
+          cat|zcat|head|tail|less|more|grep|egrep|fgrep|zgrep|sed|awk|perl|cut|sort|wc|od|xxd|hexdump|strings|bat|vi|vim|nano|emacs|open)
+            return 0 ;;
+        esac
+      done
+      return 1
+    }
+    ussuri_accept_line () {
+      if ussuri_log_refused "${BUFFER}"; then
+        zle -M "Not run: this reads ~/.ussuri/logs, and a session's own log grows without end when it is read from inside that session. Read it from another window."
+      else
+        zle .accept-line
+      fi
+    }
+    zle -N accept-line ussuri_accept_line 2> /dev/null
+
+    # ussuri-export: the text of this session's log so far, in ~/.ussuri/exports under the same name (.txt). The
+    # colour codes and redraws are removed (ansifilter, then col -b in the C locale, which takes any bytes). Made
+    # under umask 077, as the log is: it holds what was on screen
+    ussuri-export () {
+      local name="${USSURI_SESSION_LOG:t:r}" dir="${HOME}/.ussuri/exports"
+      if ! (( $+commands[ansifilter] )); then
+        print -u2 -r -- "ussuri-export: ansifilter is not installed (brew install ansifilter, or ./ussuri.zsh -P)"
+        return 1
+      fi
+      ( umask 077; mkdir -p "${dir}" && ansifilter -p -i "${USSURI_SESSION_LOG}" | LC_ALL=C col -b > "${dir}/${name}.txt" ) || return 1
+      print -r -- "Exported to ${dir}/${name}.txt"
+    }
   fi
 
   # Change to start directory

@@ -1,5 +1,6 @@
 ansible
 ansible-lint
+ansifilter
 autoconf
 automake
 bat
