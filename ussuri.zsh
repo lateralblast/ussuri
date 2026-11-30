@@ -1756,6 +1756,10 @@ set_all_defaults () {
   set_env "PROMPT_TOP_ELEMENTS" "context os_version cpu_arch"
   set_env "PROMPT_TOP_RIGHT_ELEMENTS" "date"
   set_env "TERMINAL_TITLE"      "${USER:-${LOGNAME}}@${HOST%%.*}"
+  set_env "TERMINAL_PROFILE"    "Clear Dark"
+  set_env "TERMINAL_FONT"       "FiraCodeNF-Reg"
+  set_env "TERMINAL_FONT_SIZE"  "12"
+  set_env "TERMINAL_FONT_MAX_AGE" "1"
   set_env "INSTALL_POSH"        "${PROMPT_WANT_POSH}"
   set_env "INSTALL_OZSH"        "false"
   set_env "INSTALL_FONTS"       "true"
@@ -1777,6 +1781,7 @@ set_all_defaults () {
   set_env "DO_RBENV_CHECK"      "false"
   set_env "DO_ZINIT_CHECK"      "false"
   set_env "DO_FONTS_CHECK"      "false"
+  set_env "DO_TERMINAL_CHECK"   "false"
   set_env "DO_POSH_CHECK"       "false"
   set_env "DO_P10K_CHECK"       "false"
   set_env "DO_ZOSH_CHECK"       "false"
@@ -1888,6 +1893,7 @@ set_inline_defaults () {
   set_env "DO_TOOLS_CHECK"      "true"
   set_env "DO_ZOXIDE_CHECK"     "true"
   set_env "DO_FONTS_CHECK"      "true"
+  set_env "DO_TERMINAL_CHECK"   "true"
   set_env "DO_POSH_CHECK"       "${PROMPT_WANT_POSH}"
   set_env "DO_ZOSH_CHECK"       "false"
   set_env "DO_P10K_CHECK"       "${PROMPT_WANT_P10K}"
@@ -3023,6 +3029,49 @@ check_fonts_config () {
       fi
     fi
   fi
+}
+
+# Terminal.app: the profile's font and size are checked at most once every TERMINAL_FONT_MAX_AGE days (or when
+# this script has changed, or with --force), since asking Terminal costs an osascript process
+
+terminal_font_due () {
+  TERMINAL_STAMP="${WORK_DIR}/terminal.stamp"
+  TERMINAL_OLD=( ${TERMINAL_STAMP}(Nm+${TERMINAL_FONT_MAX_AGE}) )
+  [[ "${DO_FORCE}" = "true" ]] || [[ ! -f "${TERMINAL_STAMP}" ]] || [[ "${SCRIPT_FILE}" -nt "${TERMINAL_STAMP}" ]] || (( ${#TERMINAL_OLD} ))
+}
+
+# Check Terminal.app profile font: when Terminal.app is the terminal, the profile TERMINAL_PROFILE is set to
+# TERMINAL_FONT at TERMINAL_FONT_SIZE. Read only modes and other terminals are left alone. The profile is only
+# written when it differs, and the name is passed as an argument so it is never part of the AppleScript text
+
+check_terminal_font () {
+  is_osx || return 0
+  [[ "${TERM_PROGRAM}" = "Apple_Terminal" ]] || return 0
+  have_lock || return 0
+  is_read_only && return 0
+  (( $+commands[osascript] )) || return 0
+  terminal_font_due || return 0
+  verbose_message "Configuring Terminal.app profile \"${TERMINAL_PROFILE}\""
+  local current
+  current=$( osascript -e 'on run argv' -e 'tell application "Terminal"' \
+    -e 'set s to first settings set whose name is (item 1 of argv)' \
+    -e 'return (font name of s) & "|" & ((font size of s) as text)' \
+    -e 'end tell' -e 'end run' "${TERMINAL_PROFILE}" 2> /dev/null )
+  if [[ -z "${current}" ]]; then
+    notice_message "Terminal.app has no profile \"${TERMINAL_PROFILE}\", so its font was not set"
+  elif [[ "${current}" != "${TERMINAL_FONT}|${TERMINAL_FONT_SIZE}" ]]; then
+    local line cmd="osascript"
+    for line in 'on run argv' 'tell application "Terminal"' \
+      'set s to first settings set whose name is (item 1 of argv)' \
+      'set font name of s to (item 2 of argv)' \
+      'set font size of s to ((item 3 of argv) as integer)' \
+      'end tell' 'end run'; do
+      cmd+=" -e ${(q)line}"
+    done
+    cmd+=" ${(q)TERMINAL_PROFILE} ${(q)TERMINAL_FONT} ${(q)TERMINAL_FONT_SIZE}"
+    execute_command "${cmd}"
+  fi
+  execute_command "touch ${(q)TERMINAL_STAMP}"
 }
 
 # Check oh-my-posh config
@@ -4194,6 +4243,10 @@ print_config_template () {
 #PROMPT_TOP_ELEMENTS="context os_version cpu_arch"  # p10k segments on the left of the top line: user@hostname, the OS version ("macOS 15.1"), the architecture
 #PROMPT_TOP_RIGHT_ELEMENTS="date"                   # p10k segments on the right of the top line: the day and date, "Fri 30 Oct 2026" (none for nothing)
 #TERMINAL_TITLE=none        # the window and tab title, set before each prompt: user@host:directory by default, "none" leaves it alone (--title sets it once)
+#TERMINAL_PROFILE="Clear Dark"  # Terminal.app (macOS): the profile whose font is enforced on login, when Terminal.app is the terminal
+#TERMINAL_FONT=FiraCodeNF-Reg   # the font's PostScript name (see Terminal > Settings > Text)
+#TERMINAL_FONT_SIZE=12
+#TERMINAL_FONT_MAX_AGE=1        # days between checks of the Terminal.app font (--force checks now)
 #ASSUME_YES=true            # never prompt: no debconf dialogs, Homebrew installer unattended, --confirm answered yes
 #DO_HISTORY=false           # leave history settings to the system
 #HISTORY_SIZE=50000         # lines kept in memory and in the history file
@@ -4212,6 +4265,7 @@ print_config_template () {
 #DO_DEFAULTS_CHECK=true
 #DO_PACKAGE_CHECK=false
 #DO_FONTS_CHECK=true
+#DO_TERMINAL_CHECK=true    # macOS Terminal.app: enforce the profile's font on login (when Terminal.app is the terminal)
 #DO_SUDOERS_CHECK=false
 #DO_GNOME_DEFAULTS=true    # Linux: also apply GNOME settings on login (--defaults always does)
 
@@ -6139,6 +6193,12 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
 
   if [[ "${DO_FONTS_CHECK}" = "true" ]]; then
     phase fonts check_fonts_config
+  fi
+
+  # Do the Terminal.app profile font check (macOS, when Terminal.app is the terminal)
+
+  if [[ "${DO_TERMINAL_CHECK}" = "true" ]]; then
+    phase terminal check_terminal_font
   fi
 
   if [[ "${DO_POSH_CHECK}" = "true" ]]; then

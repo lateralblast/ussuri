@@ -4468,6 +4468,56 @@ test_timing_deferred () {
   check "and the name is the plugin's (unquoted)" "$( print -r -- "${out}" | grep -c 'name=zsh-users/load-a' )" "1"
 }
 
+test_terminal_font () {
+  new_home
+  : > "${LOG}"
+  # An osascript stub that keeps the profile's font in ${TMP}/terminal.state (profile|font|size): it answers the
+  # read (the script returns the font) and records the write (the script sets it), and logs every call
+  sed "s#__LOG__#${LOG}#; s#__TMP__#${TMP}#" > "${STUBS}/osascript" << 'EOF'
+#!/bin/sh
+echo "osascript $*" >> __LOG__
+S=__TMP__/terminal.state
+case "$*" in
+  *"set font size"*)
+    shift $(( $# - 3 ))
+    printf '%s|%s|%s\n' "$1" "$2" "$3" > "$S" ;;
+  *"return (font name"*)
+    for a; do p="$a"; done
+    line=$( cat "$S" 2> /dev/null )
+    case "$line" in "$p|"*) printf '%s\n' "${line#"$p|"}" ;; *) exit 1 ;; esac ;;
+esac
+exit 0
+EOF
+  chmod +x "${STUBS}/osascript"
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM="$1" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  print -r -- "Clear Dark|Menlo-Regular|14" > "${TMP}/terminal.state"
+  login ""
+  check "another terminal is left alone" "$( cat "${TMP}/terminal.state" )" "Clear Dark|Menlo-Regular|14"
+  check "and Terminal.app is not asked" "$( calls osascript )" "0"
+  login Apple_Terminal
+  check "a login in Terminal.app sets the profile's font and size" "$( cat "${TMP}/terminal.state" )" "Clear Dark|FiraCodeNF-Reg|12"
+  check "and writes it once" "$( grep -c 'set font name' "${LOG}" )" "1"
+  login Apple_Terminal
+  check "a second login within the day does not ask Terminal again" "$( calls osascript )" "2"
+  rm -f "${H}/.ussuri/terminal.stamp"
+  login Apple_Terminal
+  check "a check with the font right reads it but does not write" "$( grep -c 'set font name' "${LOG}" )" "1"
+  check "and records the check" "$( [[ -f "${H}/.ussuri/terminal.stamp" ]] && print yes )" "yes"
+  print -r -- "Clear Dark|Menlo-Regular|14" > "${TMP}/terminal.state"
+  rm -f "${H}/.ussuri/terminal.stamp"
+  login Apple_Terminal
+  check "a font that has drifted is set again" "$( cat "${TMP}/terminal.state" )" "Clear Dark|FiraCodeNF-Reg|12"
+  print -r -- "Other|Menlo-Regular|14" > "${TMP}/terminal.state"
+  rm -f "${H}/.ussuri/terminal.stamp"
+  login Apple_Terminal
+  check "a missing profile is not written to" "$( cat "${TMP}/terminal.state" )" "Other|Menlo-Regular|14"
+  check "and does not fail the login" "$( [[ -f "${H}/.ussuri/terminal.stamp" ]] && print yes )" "yes"
+}
+
 # Run
 
 make_stubs
