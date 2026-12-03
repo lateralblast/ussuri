@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.2.5
+# Version: 2.3.2
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -214,16 +214,23 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   fi
 fi
 
-# TERMINAL_LOGGING=true, in Terminal.app: the interactive shell is started under script, which records everything the
-# session prints to a log of its own, named by the time and the process so no other session writes to it. The shell
-# script starts sees USSURI_SESSION_LOG and does not start another, so this happens once per session. The log holds
-# what was on screen (which can include secrets), so the directory and the file are only readable by you
+# TERMINAL_LOGGING (on by default), in Terminal.app and Ghostty: the interactive shell is started under script, which
+# records everything the session prints to a log of its own, named by the time and the process so no other session
+# writes to it. The shell script starts sees USSURI_SESSION_LOG and does not start another, so this happens once per
+# session. The log holds what was on screen (which can include secrets), so the directory and the file are only
+# readable by you. Set TERMINAL_LOGGING=false to turn it off. iTerm2 is left out: it logs natively (Profiles > Session,
+# "Automatically Log"), and wrapping it in script would record each session twice. Ghostty has no session log of its
+# own in 1.4.0, so script is the only way to get one there
 
-TERMINAL_LOGGING="${TERMINAL_LOGGING:-false}"
-if [[ "${TERMINAL_LOGGING}" = "true" ]] && [[ -o interactive ]] && [[ "${TERM_PROGRAM}" = "Apple_Terminal" ]] \
+TERMINAL_LOGGING="${TERMINAL_LOGGING:-true}"
+if [[ "${TERMINAL_LOGGING}" = "true" ]] && [[ -o interactive ]] \
+  && [[ "${TERM_PROGRAM}" = "Apple_Terminal" || "${TERM_PROGRAM}" = "ghostty" ]] \
   && [[ -z "${USSURI_SESSION_LOG}" ]] && (( $+commands[script] )) && (( $+builtins[strftime] )); then
   strftime -s LOG_STAMP '%Y%m%d-%H%M%S' "${EPOCHSECONDS}"
-  export USSURI_SESSION_LOG="${HOME_DIR}/.ussuri/logs/terminal-${LOG_STAMP}-$$.log"
+  # Ghostty logs are ghostty-…, Terminal.app's terminal-… (the prefix tells the two apart in the folder)
+  LOG_PREFIX="terminal"
+  [[ "${TERM_PROGRAM}" = "ghostty" ]] && LOG_PREFIX="ghostty"
+  export USSURI_SESSION_LOG="${HOME_DIR}/.ussuri/logs/${LOG_PREFIX}-${LOG_STAMP}-$$.log"
   # The directory and the file are made under umask 077 in a subshell, so the session's own files keep the usual umask
   if ! ( umask 077; mkdir -p "${USSURI_SESSION_LOG:h}" && : >> "${USSURI_SESSION_LOG}" ) 2> /dev/null; then
     unset USSURI_SESSION_LOG
@@ -3093,6 +3100,120 @@ check_terminal_font () {
   execute_command "touch ${(q)TERMINAL_STAMP}"
 }
 
+# iTerm2 session logging: turns on "Automatically Log" and "Plain Text Logging" for the default profile (the GUI's
+# Profiles > Session setting). The profiles are an array in com.googlecode.iterm2, which defaults write cannot reach, so
+# the domain is exported to a scratch file, PlistBuddy sets the two keys in the profile whose Guid is the default one,
+# and the file is imported back (through cfprefsd, which iTerm2 reads). iTerm2 keeps its settings in memory and writes
+# them back when it saves, so it must not be running: while it is, nothing is changed and the login says so. The
+# original is kept in ~/.ussuri/iterm2-before-logging.plist (once) so it can be put back by hand.
+# iTerm2 is not wrapped in script (TERMINAL_LOGGING); its own logs go to the folder set in its profile.
+
+ITERM_LOGGING="${ITERM_LOGGING:-true}"
+
+iterm_logging_due () {
+  ITERM_STAMP="${WORK_DIR}/iterm.stamp"
+  ITERM_OLD=( ${ITERM_STAMP}(Nm+${DEFAULTS_MAX_AGE}) )
+  [[ "${DO_FORCE}" = "true" ]] || [[ ! -f "${ITERM_STAMP}" ]] || [[ "${SCRIPT_FILE}" -nt "${ITERM_STAMP}" ]] || (( ${#ITERM_OLD} ))
+}
+
+check_iterm_logging () {
+  is_osx || return 0
+  have_lock || return 0
+  is_read_only && return 0
+  [[ "${ITERM_LOGGING}" = "true" ]] || return 0
+  (( $+commands[defaults] )) || return 0
+  [[ -x /usr/libexec/PlistBuddy ]] || return 0
+  iterm_logging_due || return 0
+  local domain="com.googlecode.iterm2" pb="/usr/libexec/PlistBuddy" scratch index=0 guid profile key current
+  local logdir="${HOME_DIR}/.ussuri/logs"
+  local -a changed=()
+  if pgrep -x iTerm2 > /dev/null 2>&1; then
+    # Recorded like a done check, so a login inside iTerm2 does not start pgrep again every time: the notice comes once
+    # per DEFAULTS_MAX_AGE days, and --force applies it sooner
+    notice_message "iTerm2 is running, so its session logging was not set (quit iTerm2, then run ussuri --force to set it now)"
+    execute_command "touch ${(q)ITERM_STAMP}"
+    return 0
+  fi
+  guid=$( defaults read "${domain}" "Default Bookmark Guid" 2> /dev/null )
+  [[ -n "${guid}" ]] || return 0
+  scratch=$( mktemp ) || return 0
+  if ! defaults export "${domain}" "${scratch}" > /dev/null 2>&1; then
+    rm -f "${scratch}"
+    return 0
+  fi
+  # Find the default profile's index in the array (its Guid is in the list, so this stops at the end of the list)
+  while profile=$( "${pb}" -c "Print :New\ Bookmarks:${index}:Guid" "${scratch}" 2> /dev/null ); do
+    [[ "${profile}" = "${guid}" ]] && break
+    index=$(( index + 1 ))
+  done
+  if [[ "${profile}" != "${guid}" ]]; then
+    notice_message "iTerm2 has no default profile to set session logging on"
+    rm -f "${scratch}"
+    return 0
+  fi
+  for key in "Automatically Log" "Plain Text Logging"; do
+    current=$( "${pb}" -c "Print :New\ Bookmarks:${index}:${key// /\\ }" "${scratch}" 2> /dev/null )
+    if [[ "${current}" != "1" ]]; then
+      "${pb}" -c "Set :New\ Bookmarks:${index}:${key// /\\ } 1" "${scratch}" > /dev/null 2>&1 \
+        || "${pb}" -c "Add :New\ Bookmarks:${index}:${key// /\\ } integer 1" "${scratch}" > /dev/null 2>&1
+      changed+=( "${key}" )
+    fi
+  done
+  # The logs go to the private folder (iterm_log_modes keeps it and the files at 700 and 600)
+  current=$( "${pb}" -c "Print :New\ Bookmarks:${index}:Log\ Directory" "${scratch}" 2> /dev/null )
+  if [[ "${current}" != "${logdir}" ]]; then
+    "${pb}" -c "Set :New\ Bookmarks:${index}:Log\ Directory \"${logdir}\"" "${scratch}" > /dev/null 2>&1 \
+      || "${pb}" -c "Add :New\ Bookmarks:${index}:Log\ Directory string \"${logdir}\"" "${scratch}" > /dev/null 2>&1
+    changed+=( "Log Directory" )
+  fi
+  # The file names start with iterm- (the default format is the time, profile, terminal, pid, id and .log). PlistBuddy
+  # reads one backslash level, so the value is written with each backslash doubled (fmt_pb) and read back as fmt
+  local fmt='iterm-\(creationTimeString).\(profileName).\(termid).\(iterm2.pid).\(autoLogId).log'
+  local fmt_pb='iterm-\\(creationTimeString).\\(profileName).\\(termid).\\(iterm2.pid).\\(autoLogId).log'
+  current=$( "${pb}" -c "Print :New\ Bookmarks:${index}:Log\ Filename\ Format" "${scratch}" 2> /dev/null )
+  if [[ "${current}" != "${fmt}" ]]; then
+    "${pb}" -c "Set :New\ Bookmarks:${index}:Log\ Filename\ Format \"${fmt_pb}\"" "${scratch}" > /dev/null 2>&1 \
+      || "${pb}" -c "Add :New\ Bookmarks:${index}:Log\ Filename\ Format string \"${fmt_pb}\"" "${scratch}" > /dev/null 2>&1
+    changed+=( "file names" )
+  fi
+  if (( ${#changed} )); then
+    verbose_message "iTerm2 default profile: session logging (${(j:, :)changed}) set, logs in ${logdir}"
+    # Keep the first original so it can be put back by hand
+    if [[ ! -f "${HOME_DIR}/.ussuri/iterm2-before-logging.plist" ]]; then
+      execute_command "defaults export ${(q)domain} ${(q)HOME_DIR}/.ussuri/iterm2-before-logging.plist"
+    fi
+    execute_command "mkdir -p ${(q)logdir} && chmod 700 ${(q)logdir}"
+    execute_command "defaults import ${(q)domain} ${(q)scratch}"
+  else
+    verbose_message "iTerm2 session logging is already on"
+  fi
+  rm -f "${scratch}"
+  execute_command "touch ${(q)ITERM_STAMP}"
+}
+
+# The iTerm2 and Terminal.app session logs in ~/.ussuri/logs: the folder is kept at 700 and the log files at 600, on every
+# login. A login does nothing when they already are (the globs are checked by zsh, no process is started). iTerm2 writes new
+# files with the umask it was started with, so a new log is 644 until the next login; the 700 folder keeps it private
+# meanwhile. Only this folder is touched
+
+iterm_log_modes () {
+  is_osx || return 0
+  is_read_only && return 0
+  local logdir="${HOME_DIR}/.ussuri/logs"
+  [[ -d "${logdir}" ]] || return 0
+  local -a loose=( "${logdir}"/*.log(N^f600) ) open=( ${~logdir}(N/^f700) )
+  if (( ${#loose} )); then
+    local cmd="chmod 600" log
+    for log in "${loose[@]}"; do
+      cmd+=" ${(q)log}"
+    done
+    execute_command "${cmd}"
+  fi
+  if (( ${#open} )); then
+    execute_command "chmod 700 ${(q)logdir}"
+  fi
+}
+
 # Check oh-my-posh config
 
 check_posh_config () {
@@ -4266,7 +4387,8 @@ print_config_template () {
 #TERMINAL_FONT=FiraCodeNF-Reg   # the font's PostScript name (see Terminal > Settings > Text)
 #TERMINAL_FONT_SIZE=12
 #TERMINAL_FONT_MAX_AGE=1        # days between checks of the Terminal.app font (--force checks now)
-#TERMINAL_LOGGING=true          # Terminal.app: record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included
+#TERMINAL_LOGGING=true          # Terminal.app and Ghostty (default on): record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included. false turns it off
+#ITERM_LOGGING=true             # iTerm2 (macOS, default on): turn on session logging for the default profile (Automatically Log, Plain Text Logging). Not changed while iTerm2 is running
 #ASSUME_YES=true            # never prompt: no debconf dialogs, Homebrew installer unattended, --confirm answered yes
 #DO_HISTORY=false           # leave history settings to the system
 #HISTORY_SIZE=50000         # lines kept in memory and in the history file
@@ -6220,6 +6342,11 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   if [[ "${DO_TERMINAL_CHECK}" = "true" ]]; then
     phase terminal check_terminal_font
   fi
+
+  # Do the iTerm2 session logging check (macOS; the function does nothing elsewhere)
+
+  phase iterm check_iterm_logging
+  iterm_log_modes
 
   if [[ "${DO_POSH_CHECK}" = "true" ]]; then
     phase posh check_posh_config

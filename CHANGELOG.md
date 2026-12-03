@@ -4,6 +4,54 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.2] - 2026-12-03
+
+### Changed
+
+- Ghostty session logs are named `ghostty-<time>-<pid>.log` in `~/.ussuri/logs`, so they can be told apart from Terminal.app's `terminal-…` logs. Existing logs keep their names.
+
+## [2.3.1] - 2026-12-03
+
+### Added
+
+- Session logging with `TERMINAL_LOGGING` (on by default) also covers Ghostty (`TERM_PROGRAM=ghostty`). Ghostty 1.4.0 has no session log of its own, so the shell is started under `script` as it is in Terminal.app, with the logs in `~/.ussuri/logs`. Set `TERMINAL_LOGGING=false` to turn it off. Resizing may stick in Ghostty as it can in Terminal.app.
+
+## [2.3.0] - 2026-12-03
+
+### Added
+
+- iTerm2 session log file names start with `iterm-` (the profile's Log Filename Format is set to `iterm-\(creationTimeString).\(profileName).\(termid).\(iterm2.pid).\(autoLogId).log`), so they can be told apart from the Terminal.app logs in `~/.ussuri/logs`. Applies to new sessions, once iTerm2 is quit and the check runs (`ussuri --force`).
+
+## [2.2.9] - 2026-12-03
+
+### Changed
+
+- iTerm2's session logs go to `~/.ussuri/logs` (the profile's Log Directory is set there, with the same folder used for Terminal.app's logs). The folder is kept at 700 and the log files at 600 on every login, so a log iTerm2 writes at 644 is put right at the next login.
+- If iTerm2 is running when the logging check is due, the change is not made and the notice is shown once per `DEFAULTS_MAX_AGE` days. Quit iTerm2 and run `ussuri --force` to apply it sooner.
+
+## [2.2.8] - 2026-12-03
+
+### Added
+
+- iTerm2 session logging is turned on by ussuri for the default profile (Automatically Log and Plain Text Logging, the same as Profiles > Session in the GUI), once a day or with `--force`. The profile is edited through a copy exported from `com.googlecode.iterm2` and imported back. Nothing is changed while iTerm2 is running, since it writes its settings back when it saves, and the login says so. The original is kept in `~/.ussuri/iterm2-before-logging.plist`. Set `ITERM_LOGGING=false` to leave iTerm2 alone.
+
+## [2.2.7] - 2026-12-03
+
+### Changed
+
+- Session logging with `TERMINAL_LOGGING` is for Terminal.app only. iTerm2 is no longer wrapped in `script`: it logs natively (Profiles > Session > Automatically Log), and the wrapper recorded each session twice and can stop resizing working.
+
+### Fixed
+
+- `script` was the likely cause of the window not redrawing on resize in a logged session. Left out of iTerm2, it no longer applies there.
+
+## [2.2.6] - 2026-12-03
+
+### Changed
+
+- `TERMINAL_LOGGING` is on by default, so each session in Terminal.app or iTerm2 is recorded with `script` to `~/.ussuri/logs`. Set `TERMINAL_LOGGING=false` to turn it off. The logs hold everything printed, secrets included.
+- Session logging also starts in iTerm2 (`TERM_PROGRAM=iTerm.app`), not only Terminal.app.
+
 ## [2.2.5] - 2026-11-25
 
 ### Added

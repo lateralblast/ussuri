@@ -4490,7 +4490,7 @@ exit 0
 EOF
   chmod +x "${STUBS}/osascript"
   login () {
-    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM="$1" \
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM="$1" TERMINAL_LOGGING=false \
       PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   }
@@ -4534,9 +4534,21 @@ EOF
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   }
   login Apple_Terminal
-  check "logging is off unless TERMINAL_LOGGING=true" "$( calls script )" "0"
+  check "logging is on by default in Terminal.app" "$( calls script )" "1"
+  : > "${LOG}"
+  login Apple_Terminal TERMINAL_LOGGING=false
+  check "TERMINAL_LOGGING=false turns it off" "$( calls script )" "0"
   login "" TERMINAL_LOGGING=true
   check "another terminal is not logged" "$( calls script )" "0"
+  login iTerm.app
+  check "iTerm2 is not wrapped in script (it logs natively)" "$( calls script )" "0"
+  login ghostty
+  check "Ghostty is logged by default" "$( calls script )" "1"
+  check "Ghostty logs are named ghostty-" "$( nfiles "${H}/.ussuri/logs/ghostty-*.log" )" "1"
+  : > "${LOG}"
+  rm -rf "${H}/.ussuri/logs"
+  : > "${LOG}"
+  rm -rf "${H}/.ussuri/logs"
   login Apple_Terminal TERMINAL_LOGGING=true
   check "Terminal.app with TERMINAL_LOGGING=true starts script once" "$( calls script )" "1"
   check "it appends to a session file in the logs folder" "$( grep -c "^script -q -a ${H}/.ussuri/logs/terminal-[0-9-]*-[0-9]*.log " "${LOG}" )" "1"
@@ -4551,6 +4563,82 @@ EOF
   rm -f "${STUBS}/script"
 }
 
+test_iterm_logging () {
+  if [[ ! -x /usr/libexec/PlistBuddy ]]; then
+    print -r -- "  skip  PlistBuddy is not here (macOS only)"
+    return
+  fi
+  new_home
+  : > "${LOG}"
+  # A fixture standing in for com.googlecode.iterm2: two profiles, the default one (G2) second, with logging off
+  local fixture="${H}/iterm-fixture.plist" orig
+  cat > "${fixture}" << 'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Default Bookmark Guid</key><string>G2</string>
+<key>New Bookmarks</key><array>
+<dict><key>Guid</key><string>G1</string><key>Name</key><string>Other</string></dict>
+<dict><key>Guid</key><string>G2</string><key>Name</key><string>Default</string><key>Plain Text Logging</key><integer>0</integer></dict>
+</array>
+</dict></plist>
+EOF
+  # A defaults stub that exports and imports the fixture, answers the default profile's Guid, and logs each call
+  orig=$(<"${STUBS}/defaults")
+  sed "s#__LOG__#${LOG}#; s#__FIXTURE__#${fixture}#" > "${STUBS}/defaults" << 'EOF'
+#!/bin/sh
+echo "defaults $*" >> __LOG__
+case "$1" in
+  read) if [ "$3" = "Default Bookmark Guid" ]; then echo G2; exit 0; fi; exit 1 ;;
+  export) cp __FIXTURE__ "$3"; exit 0 ;;
+  import) cp "$3" __FIXTURE__; echo "imported" >> __LOG__; exit 0 ;;
+  write) exit 0 ;;
+esac
+exit 1
+EOF
+  # A pgrep stub: iTerm2 counts as running only when FAKE_ITERM is set
+  cat > "${STUBS}/pgrep" << 'EOF'
+#!/bin/sh
+[ -n "${FAKE_ITERM}" ] && exit 0
+exit 1
+EOF
+  chmod +x "${STUBS}/pgrep"
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false "$@" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  local pb=/usr/libexec/PlistBuddy
+  login
+  check "the default profile's Automatically Log is set" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Automatically\\ Log" "${fixture}" 2> /dev/null )" "1"
+  check "and Plain Text Logging, which was 0" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Plain\\ Text\\ Logging" "${fixture}" 2> /dev/null )" "1"
+  check "the other profile is left alone" "$( "${pb}" -c "Print :New\\ Bookmarks:0:Name" "${fixture}" 2> /dev/null )" "Other"
+  check "the settings are imported once" "$( grep -c '^imported' "${LOG}" )" "1"
+  check "the original is kept for putting back by hand" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Plain\\ Text\\ Logging" "${H}/.ussuri/iterm2-before-logging.plist" 2> /dev/null )" "0"
+  check "logs go to ~/.ussuri/logs" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Log\\ Directory" "${fixture}" 2> /dev/null )" "${H}/.ussuri/logs"
+  check "log file names start with iterm-" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Log\\ Filename\\ Format" "${fixture}" 2> /dev/null )" 'iterm-\(creationTimeString).\(profileName).\(termid).\(iterm2.pid).\(autoLogId).log'
+  check "the logs folder is private (700)" "$( stat -c '%a' "${H}/.ussuri/logs" 2> /dev/null || stat -f '%Lp' "${H}/.ussuri/logs" )" "700"
+  # A log that is 644 and a folder that is 755 (as iTerm2 would leave them) are put right by the next login
+  print -r -- "session" > "${H}/.ussuri/logs/20261203_210000.Default.log"
+  chmod 644 "${H}/.ussuri/logs/20261203_210000.Default.log"
+  chmod 755 "${H}/.ussuri/logs"
+  login
+  check "a loose log is made 600 at login" "$( stat -c '%a' "${H}/.ussuri/logs/20261203_210000.Default.log" 2> /dev/null || stat -f '%Lp' "${H}/.ussuri/logs/20261203_210000.Default.log" )" "600"
+  check "and a loose logs folder 700" "$( stat -c '%a' "${H}/.ussuri/logs" 2> /dev/null || stat -f '%Lp' "${H}/.ussuri/logs" )" "700"
+  check "the check is recorded" "$( [[ -f "${H}/.ussuri/iterm.stamp" ]] && print yes )" "yes"
+  rm -f "${H}/.ussuri/iterm.stamp"
+  login
+  check "a profile that is already on is not imported again" "$( grep -c '^imported' "${LOG}" )" "1"
+  "${pb}" -c "Set :New\\ Bookmarks:1:Plain\\ Text\\ Logging 0" "${fixture}" > /dev/null 2>&1
+  rm -f "${H}/.ussuri/iterm.stamp"
+  login FAKE_ITERM=1
+  check "with iTerm2 running nothing is changed" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Plain\\ Text\\ Logging" "${fixture}" 2> /dev/null )" "0"
+  check "and the check is recorded, so a login inside iTerm2 does not ask pgrep each time" "$( [[ -f "${H}/.ussuri/iterm.stamp" ]] && print yes || print no )" "yes"
+  check "and the profile is left as it was" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Plain\\ Text\\ Logging" "${fixture}" 2> /dev/null )" "0"
+  print -r -- "${orig}" > "${STUBS}/defaults"
+  rm -f "${STUBS}/pgrep"
+}
+
 test_log_guard () {
   new_home
   local out
@@ -4562,7 +4650,7 @@ for l in "${lines[@]}"; do ussuri_log_refused "$l"; print -rn -- "$? "; done
 print -r -- "widget=${widgets[accept-line]}"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
   check "a line that reads the log folder is refused, and ls or rm are not" "${out%% widget=*}" "0 0 1 1 0 1"
   check "the guard is the accept-line widget in a logged session" "${out##*widget=}" "user:ussuri_accept_line"
-  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal \
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_LOGGING=false \
     PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
 print -r -- "widget=${widgets[accept-line]}"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
