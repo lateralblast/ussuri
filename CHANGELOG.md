@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.3] - 2026-12-03
+
+### Fixed
+
+- The iTerm2 logging check counts as done on every path, so a login without an iTerm2 profile (as on the CI runners) no longer reads the defaults and starts pgrep each time. This broke the steady-login tests.
+- The completion file lists the terminal and iTerm2 settings, so the config template and the completion agree.
+- `ussuri-export` writes the text when `col` is not installed (Debian, Ubuntu and Alpine base images), where it wrote an empty file.
+
 ## [2.3.2] - 2026-12-03
 
 ### Changed

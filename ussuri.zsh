@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.3.2
+# Version: 2.3.3
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3124,14 +3124,18 @@ check_iterm_logging () {
   (( $+commands[defaults] )) || return 0
   [[ -x /usr/libexec/PlistBuddy ]] || return 0
   iterm_logging_due || return 0
+  iterm_logging_apply
+  # Every outcome counts as the check having been done (also when iTerm2 is running, or has no profile to set), so a
+  # login does not read the defaults or start pgrep again every time: the check runs once per DEFAULTS_MAX_AGE days, or with --force
+  execute_command "touch ${(q)ITERM_STAMP}"
+}
+
+iterm_logging_apply () {
   local domain="com.googlecode.iterm2" pb="/usr/libexec/PlistBuddy" scratch index=0 guid profile key current
   local logdir="${HOME_DIR}/.ussuri/logs"
   local -a changed=()
   if pgrep -x iTerm2 > /dev/null 2>&1; then
-    # Recorded like a done check, so a login inside iTerm2 does not start pgrep again every time: the notice comes once
-    # per DEFAULTS_MAX_AGE days, and --force applies it sooner
     notice_message "iTerm2 is running, so its session logging was not set (quit iTerm2, then run ussuri --force to set it now)"
-    execute_command "touch ${(q)ITERM_STAMP}"
     return 0
   fi
   guid=$( defaults read "${domain}" "Default Bookmark Guid" 2> /dev/null )
@@ -3188,7 +3192,6 @@ check_iterm_logging () {
     verbose_message "iTerm2 session logging is already on"
   fi
   rm -f "${scratch}"
-  execute_command "touch ${(q)ITERM_STAMP}"
 }
 
 # The iTerm2 and Terminal.app session logs in ~/.ussuri/logs: the folder is kept at 700 and the log files at 600, on every
@@ -6487,7 +6490,9 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
         print -u2 -r -- "ussuri-export: ansifilter is not installed (brew install ansifilter, or ./ussuri.zsh -P)"
         return 1
       fi
-      ( umask 077; mkdir -p "${dir}" && ansifilter -p -i "${USSURI_SESSION_LOG}" | LC_ALL=C col -b > "${dir}/${name}.txt" ) || return 1
+      # col -b removes the backspaces that overstrike. It is not in every base image (Debian, Ubuntu and Alpine leave it
+      # out), so without it the text is written as ansifilter gives it rather than the export coming out empty
+      ( umask 077; mkdir -p "${dir}" && ansifilter -p -i "${USSURI_SESSION_LOG}" | { if (( $+commands[col] )); then LC_ALL=C col -b; else cat; fi } > "${dir}/${name}.txt" ) || return 1
       print -r -- "Exported to ${dir}/${name}.txt"
     }
   fi
