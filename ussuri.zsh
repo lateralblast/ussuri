@@ -204,7 +204,8 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
     INIT_DIR="${HOME_DIR}"
   fi
 
-  if [[ "${SCRIPT_FILE}" = "-zsh" ]] || [[ "${SCRIPT_FILE}" = "-/bin/zsh" ]] || [[ "${SCRIPT_FILE}" = "zsh" ]]; then
+  # /bin/zsh is what the shell under script (TERMINAL_LOGGING) is started as, so it is a login shell too
+  if [[ "${SCRIPT_FILE}" = "-zsh" ]] || [[ "${SCRIPT_FILE}" = "-/bin/zsh" ]] || [[ "${SCRIPT_FILE}" = "zsh" ]] || [[ "${SCRIPT_FILE}" = "/bin/zsh" ]]; then
     SCRIPT_FILE="${HOME_DIR}/.zshrc"
   else
     SCRIPT_DIR="${SCRIPT_FILE:h}"
@@ -236,6 +237,8 @@ if [[ "${TERMINAL_LOGGING}" = "true" ]] && [[ -o interactive ]] \
     unset USSURI_SESSION_LOG
   fi
   if [[ -n "${USSURI_SESSION_LOG}" ]]; then
+    # The shell script starts says where it is logging, once: USSURI_SESSION_NEW is unset by it, so nested shells do not
+    export USSURI_SESSION_NEW=true
     exec command script -q -a "${USSURI_SESSION_LOG}" "${commands[zsh]:-zsh}" -i
   fi
 fi
@@ -3135,7 +3138,8 @@ iterm_logging_apply () {
   local logdir="${HOME_DIR}/.ussuri/logs"
   local -a changed=()
   if pgrep -x iTerm2 > /dev/null 2>&1; then
-    notice_message "iTerm2 is running, so its session logging was not set (quit iTerm2, then run ussuri --force to set it now)"
+    # Said only in iTerm2 itself: from another terminal the notice is noise (the check still skips, and is still recorded)
+    [[ "${TERM_PROGRAM}" = "iTerm.app" ]] && notice_message "iTerm2 is running, so its session logging was not set (quit iTerm2, then run ussuri --force to set it now)"
     return 0
   fi
   guid=$( defaults read "${domain}" "Default Bookmark Guid" 2> /dev/null )
@@ -5501,7 +5505,21 @@ set_terminal_title () {
 apply_terminal_title () {
   local clean="${TERMINAL_TITLE//[[:cntrl:]]/}"
   local dir="${PWD/#${HOME}/~}"
-  print -rn -- $'\e]0;'"${clean}:${dir//[[:cntrl:]]/}"$'\a'
+  local title="${clean}:${dir//[[:cntrl:]]/}"
+  # OSC 0 is the window title, OSC 1 the icon name, which Terminal.app and iTerm2 show as the tab's title
+  print -rn -- $'\e]0;'"${title}"$'\a'$'\e]1;'"${title}"$'\a'
+}
+
+# While a command runs, the title is its name (make, vim, ...) rather than the shell's or the script wrapper's: a logged
+# session runs under script, whose name the terminal would otherwise show. precmd_functions sets the title back
+
+apply_running_title () {
+  local -a words=( ${(z)1} )
+  while [[ "${words[1]}" = *=* ]]; do shift words; done
+  [[ -n "${words[1]}" ]] || return 0
+  local name="${words[1]:t}"
+  name="${name//[[:cntrl:]]/}"
+  print -rn -- $'\e]0;'"${name}"$'\a'$'\e]1;'"${name}"$'\a'
 }
 
 # Runs in the background: ask for the latest version and keep it only if it looks like one
@@ -6448,10 +6466,17 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
     alias declaude='printf "\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l\033[?1015l"'
   fi
 
+  # In a session just started under script (see TERMINAL_LOGGING), say where it is logged, once
+  if [[ "${USSURI_SESSION_NEW}" = "true" ]]; then
+    unset USSURI_SESSION_NEW
+    [[ -o interactive ]] && notice_message "This session is logged to ${USSURI_SESSION_LOG} (turn it off: ${SCRIPT_FILE/#${HOME_DIR}/~} --set TERMINAL_LOGGING false)"
+  fi
+
   # The default window title, before each prompt (once, and not at all when TERMINAL_TITLE is "none")
 
   if [[ "${TERMINAL_TITLE}" != "none" ]] && [[ -o interactive ]]; then
     (( ${precmd_functions[(Ie)apply_terminal_title]} )) || precmd_functions+=( apply_terminal_title )
+    (( ${preexec_functions[(Ie)apply_running_title]} )) || preexec_functions+=( apply_running_title )
     # Claude Code would overwrite that title with its own, so tell it not to (set it to 0 to let it)
     export CLAUDE_CODE_DISABLE_TERMINAL_TITLE="${CLAUDE_CODE_DISABLE_TERMINAL_TITLE:-1}"
   fi

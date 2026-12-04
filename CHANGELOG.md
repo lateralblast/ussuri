@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2.3.3] - 2026-12-03
 
+### Changed
+
+- The tab title follows the running command (`make`, `vim`, ...) rather than the `script` wrapper's, in a logged Terminal.app or Ghostty session: the title hooks also set the icon name (OSC 1), which is the tab title. The tab goes back to user@host:directory before the next prompt.
+- A new session that is logged under `script` prints a notice with the log's path and the command that turns it off (`~/.zshrc --set TERMINAL_LOGGING false` for an installed script), once, so you can see where the session is recorded.
+
 ### Fixed
 
+- The "iTerm2 is running" notice is shown only in iTerm2 itself, not from Terminal.app or another terminal while iTerm2 happens to be open.
 - The iTerm2 logging check counts as done on every path, so a login without an iTerm2 profile (as on the CI runners) no longer reads the defaults and starts pgrep each time. This broke the steady-login tests.
 - The completion file lists the terminal and iTerm2 settings, so the config template and the completion agree.
 - `ussuri-export` writes the text when `col` is not installed (Debian, Ubuntu and Alpine base images), where it wrote an empty file.

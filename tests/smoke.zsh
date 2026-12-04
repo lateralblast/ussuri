@@ -4679,6 +4679,43 @@ EOF
   rm -f "${STUBS}/ansifilter"
 }
 
+test_running_title () {
+  # While a command runs the title is its name (not the script wrapper's), and the first word after any NAME=value is used
+  new_home
+  local out
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm \
+    PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
+print -r -- "${preexec_functions[(Ie)apply_running_title]}"
+apply_running_title "make -j4" | od -c | head -1
+apply_running_title "FOO=1 BAR=2 vim notes.txt" | od -c | head -1
+apply_running_title "/usr/local/bin/git status" | od -c | head -1' zsh "${SCRIPT}" 2> /dev/null )
+  check "a command's name is set as the title before it runs" "$( print -r -- "${out}" | grep -c 'm   a   k   e' )" "1"
+  check "variable assignments before the command are skipped" "$( print -r -- "${out}" | grep -c 'v   i   m' )" "1"
+  check "and a path gives its last part" "$( print -r -- "${out}" | grep -c 'g   i   t' )" "1"
+  check "the hook is registered in an interactive login" "$( print -r -- "${out}" | head -1 | grep -c '^[1-9]' )" "1"
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_TITLE=none \
+    PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
+print -r -- "[${preexec_functions[(r)apply_running_title]}]"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
+  check "TERMINAL_TITLE=none leaves the title alone, so no hook" "${out}" "[]"
+}
+
+test_session_log_notice () {
+  # The shell started under script says where the session is logged, once: a nested shell (no USSURI_SESSION_NEW) does not
+  new_home
+  local out log="${H}/.ussuri/logs/terminal-test-3.log"
+  mkdir -p "${H}/.ussuri/logs"; : > "${log}"
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG="${log}" USSURI_SESSION_NEW=true \
+    PATH="${TEST_PATH_PREFIX}${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" 2>&1' zsh "${SCRIPT}" 2> /dev/null )
+  check "a new logged session says where it is logged" "$( print -r -- "${out}" | grep -c "This session is logged to ${log} " )" "1"
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG="${log}" \
+    PATH="${TEST_PATH_PREFIX}${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+    "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" 2>&1' zsh "${SCRIPT}" 2> /dev/null )
+  check "a shell without the new-session flag says nothing" "$( print -r -- "${out}" | grep -c "This session is logged" )" "0"
+}
+
 # Run
 
 make_stubs
