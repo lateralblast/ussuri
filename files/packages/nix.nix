@@ -8,8 +8,11 @@ bzip2
 cmake
 cpio
 curl
+delta
 dos2unix
 exiftool
+eza
+fd
 ffmpeg
 fzf
 gcc

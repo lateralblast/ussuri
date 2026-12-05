@@ -10,11 +10,14 @@ cmake
 cpio
 curl
 dos2unix
+eza
+fd-find
 fzf
 gcc
 gettext
 ghostscript
 git
+git-delta
 git-lfs
 htop
 jq

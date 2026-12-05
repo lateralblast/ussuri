@@ -16,7 +16,11 @@ cpufetch
 curl
 docker
 dos2unix
+dysk
 exiftool
+eza
+fclones
+fd
 ffmpeg
 flac
 fortune
@@ -26,6 +30,7 @@ gettext
 ghostscript
 giflib
 git
+git-delta
 git-lfs
 gmp
 gnu-getopt

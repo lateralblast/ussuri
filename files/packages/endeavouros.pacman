@@ -15,7 +15,10 @@ cpufetch
 curl
 docker
 dos2unix
+dysk
 perl-image-exiftool
+eza
+fd
 ffmpeg
 flac
 fortune-mod
@@ -24,6 +27,7 @@ gcc
 gettext
 ghostscript
 git
+git-delta
 git-lfs
 htop
 jq

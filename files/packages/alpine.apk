@@ -10,6 +10,8 @@ cmake
 cpio
 curl
 dos2unix
+eza
+fd
 fzf
 gcc
 gettext
