@@ -4642,7 +4642,7 @@ EOF
 test_log_guard () {
   new_home
   local out
-  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG=/x/already.log \
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= USSURI_SESSION_LOG=/x/already.log \
     PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
 lines=( "cat ~/.ussuri/logs/a.log" "tail -f ${HOME}/.ussuri/logs/a.log" "ls ~/.ussuri/logs" "cat notes.txt" "less ~/.ussuri/logs/a.log | head" "rm ~/.ussuri/logs/old.log.gz" )
@@ -4650,7 +4650,7 @@ for l in "${lines[@]}"; do ussuri_log_refused "$l"; print -rn -- "$? "; done
 print -r -- "widget=${widgets[accept-line]}"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
   check "a line that reads the log folder is refused, and ls or rm are not" "${out%% widget=*}" "0 0 1 1 0 1"
   check "the guard is the accept-line widget in a logged session" "${out##*widget=}" "user:ussuri_accept_line"
-  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_LOGGING=false \
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= TERMINAL_LOGGING=false \
     PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
 print -r -- "widget=${widgets[accept-line]}"' zsh "${SCRIPT}" 2> /dev/null | tail -1 )
@@ -4670,7 +4670,7 @@ while [ $# -gt 0 ]; do case "$1" in -i) shift; cat "$1"; exit 0 ;; esac; shift; 
 exit 1
 EOF
   chmod +x "${STUBS}/ansifilter"
-  env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG="${H}/.ussuri/logs/terminal-test-1.log" \
+  env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= USSURI_SESSION_LOG="${H}/.ussuri/logs/terminal-test-1.log" \
     PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1; ussuri-export > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   check "ussuri-export writes the session's log to exports under the same name" "$( cat "${H}/.ussuri/exports/terminal-test-1.txt" 2> /dev/null )" "hello from the session"
@@ -4706,11 +4706,11 @@ test_session_log_notice () {
   new_home
   local out log="${H}/.ussuri/logs/terminal-test-3.log"
   mkdir -p "${H}/.ussuri/logs"; : > "${log}"
-  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG="${log}" USSURI_SESSION_NEW=true \
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= USSURI_SESSION_LOG="${log}" USSURI_SESSION_NEW=true \
     PATH="${TEST_PATH_PREFIX}${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" 2>&1' zsh "${SCRIPT}" 2> /dev/null )
   check "a new logged session says where it is logged" "$( print -r -- "${out}" | grep -c "This session is logged to ${log} " )" "1"
-  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal USSURI_SESSION_LOG="${log}" \
+  out=$( env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= USSURI_SESSION_LOG="${log}" \
     PATH="${TEST_PATH_PREFIX}${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" 2>&1' zsh "${SCRIPT}" 2> /dev/null )
   check "a shell without the new-session flag says nothing" "$( print -r -- "${out}" | grep -c "This session is logged" )" "0"
@@ -4734,7 +4734,7 @@ print -r -- "[${ITERM_INTEGRATION_LOADED}]"' zsh "${SCRIPT}" 2> /dev/null | tail
   }
   check "off when set to false: nothing is installed or sourced" "$( login ITERM2_SHELL_INTEGRATION=false TERM_PROGRAM=iTerm.app )" "[]"
   check "and no installer runs" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "no"
-  check "not in iTerm2: nothing happens" "$( login TERM_PROGRAM=Apple_Terminal )" "[]"
+  check "not in iTerm2: nothing happens" "$( login TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= )" "[]"
   check "and no installer runs there" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "no"
   check "on by default in iTerm2: with no file, the installer runs and the file is sourced" "$( login TERM_PROGRAM=iTerm.app )" "[yes]"
   check "the installer ran once" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "yes"
@@ -4766,7 +4766,7 @@ test_iterm_themes () {
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   }
   # Outside iTerm2 nothing is cloned
-  login TERM_PROGRAM=Apple_Terminal
+  login TERM_PROGRAM=Apple_Terminal TERMINAL_THEME=
   sleep 2
   check "outside iTerm2 nothing is cloned" "$( [[ -e "${dest}" ]] && print yes || print no )" "no"
   # In iTerm2 the clone runs in the background: wait for it, up to 30 seconds
@@ -4839,7 +4839,7 @@ EOF
   stub open "echo \"open \$*\" >> ${LOG}"
   stub osascript "echo \"osascript \$*\" >> ${LOG}; echo 1"
   login () {
-    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false "$@" \
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false ITERM2_THEME=Tank "$@" \
       PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   }
@@ -4928,8 +4928,64 @@ test_iterm_session_log_notice () {
   check "a session with no log of its own says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
   out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} ITERM_LOGGING=false )
   check "with ITERM_LOGGING=false it says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
-  out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} TERM_PROGRAM=Apple_Terminal )
+  out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} TERM_PROGRAM=Apple_Terminal TERMINAL_THEME= )
   check "outside iTerm2 it says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
+}
+
+test_terminal_theme () {
+  if ! (( $+commands[git] )); then
+    print -r -- "  skip  git is not here"
+    return
+  fi
+  new_home
+  : > "${LOG}"
+  # A local repository standing in for macos-terminal-themes, so nothing is fetched from the network
+  local src="${TMP}/terminal-themes-src" dest="${H}/.ussuri/macos-terminal-themes" waited
+  rm -rf "${src}"
+  mkdir -p "${src}/themes"
+  print -r -- "<plist/>" > "${src}/themes/Chalk.terminal"
+  git -C "${src}" init -q
+  git -C "${src}" add themes
+  git -C "${src}" -c user.name=test -c user.email=test@example.invalid commit -q -m themes
+  # open and osascript are stubs that log their calls; osascript fails when FAKE_TERMINAL_FAIL is set
+  stub open "echo \"open \$*\" >> ${LOG}"
+  stub osascript "echo \"osascript \$*\" >> ${LOG}; [ -n \"\${FAKE_TERMINAL_FAIL}\" ] && exit 1; exit 0"
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=Apple_Terminal TERMINAL_LOGGING=false ITERM_LOGGING=false \
+      ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false ITERM2_THEME= TERMINAL_THEMES_URL="file://${src}" "$@" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  # The first login clones the repository in the background, and the theme waits for the next login
+  login
+  waited=0
+  while [[ ! -d "${dest}" ]] && (( waited < 30 )); do sleep 1; waited=$(( waited + 1 )); done
+  check "in Terminal.app the themes repository is cloned in the background" "$( [[ -f "${dest}/themes/Chalk.terminal" ]] && print yes || print no )" "yes"
+  check "and no partial folder is left" "$( [[ -e "${dest}.partial" ]] && print yes || print no )" "no"
+  check "the clone is not used until the next login" "$( grep -c 'set default settings' "${LOG}" )" "0"
+  # The next login imports Chalk once and makes it the default for new windows
+  login
+  waited=0
+  while [[ ! -f "${H}/.ussuri/terminal-theme-Chalk.stamp" ]] && (( waited < 15 )); do sleep 1; waited=$(( waited + 1 )); done
+  check "Chalk is imported once" "$( grep -c '^open .*themes/Chalk.terminal' "${LOG}" )" "1"
+  check "and made the default settings set" "$( grep -c 'set default settings' "${LOG}" )" "1"
+  check "the name is passed to AppleScript" "$( grep -c 'Chalk$' "${LOG}" )" "1"
+  login
+  sleep 3
+  check "a login with the theme set does not import or set it again" "$( grep -c '^open ' "${LOG}" ):$( grep -c 'set default settings' "${LOG}" )" "1:1"
+  # A failed AppleScript leaves the theme unmarked, so the next login tries again
+  rm -f "${H}/.ussuri/terminal-theme-Chalk.stamp"
+  login FAKE_TERMINAL_FAIL=1
+  sleep 3
+  check "a failed AppleScript is not marked as done" "$( [[ -f "${H}/.ussuri/terminal-theme-Chalk.stamp" ]] && print yes || print no )" "no"
+  # An empty TERMINAL_THEME turns it off, clone included
+  rm -rf "${dest}"
+  : > "${LOG}"
+  login TERMINAL_THEME=
+  sleep 3
+  check "an empty TERMINAL_THEME does nothing and clones nothing" "$( [[ -e "${dest}" ]] && print yes || print no ):$( grep -c 'set default settings' "${LOG}" )" "no:0"
+  rm -f "${STUBS}/open" "${STUBS}/osascript"
+  rm -rf "${src}"
 }
 
 # Run

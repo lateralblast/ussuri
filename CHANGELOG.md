@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.9] - 2026-12-05
+
+### Added
+
+- Terminal.app themes: in Terminal.app, a login clones `lysyi3m/macos-terminal-themes` into `~/.ussuri/macos-terminal-themes` if it is not there (in the background). `TERMINAL_THEME` (default `Chalk`) then imports `themes/NAME.terminal` once and makes it the default profile for new windows, through AppleScript. An empty value turns this off.
+
+### Changed
+
+- `ITERM2_THEME` defaults to `Chalk` (was `Tank`, which is not in the Terminal.app theme repository). An empty value still turns the iTerm2 theme off.
+
 ## [2.3.8] - 2026-12-05
 
 ### Added

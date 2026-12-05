@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.3.8
+# Version: 2.3.9
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3198,6 +3198,46 @@ iterm_logging_apply () {
   rm -f "${scratch}"
 }
 
+# Terminal.app themes: in Terminal.app, the macos-terminal-themes repository is cloned into ~/.ussuri/macos-terminal-themes
+# if it is not there (in the background, as for the iTerm2 schemes). TERMINAL_THEME (default Chalk) names a theme in its
+# themes/ folder: the .terminal file is imported once (open does that, and a second import makes a duplicate profile), then
+# the profile is made the default for new windows, through AppleScript while Terminal.app is open. An empty TERMINAL_THEME
+# turns this off, clone included.
+
+TERMINAL_THEME="${TERMINAL_THEME-Chalk}"
+TERMINAL_THEMES_URL="${TERMINAL_THEMES_URL:-https://github.com/lysyi3m/macos-terminal-themes.git}"
+TERMINAL_THEMES_DIR="${HOME_DIR}/.ussuri/macos-terminal-themes"
+
+check_terminal_themes () {
+  is_osx || return 0
+  [[ "${TERM_PROGRAM}" = "Apple_Terminal" ]] || return 0
+  [[ -n "${TERMINAL_THEME}" && "${TERMINAL_THEME}" != */* && "${TERMINAL_THEME}" != .* && "${TERMINAL_THEME}" != *[\"\\]* ]] || return 0
+  is_read_only && return 0
+  have_lock || return 0
+  if [[ ! -d "${TERMINAL_THEMES_DIR}" ]]; then
+    (( $+commands[git] )) || return 0
+    local tmp="${TERMINAL_THEMES_DIR}.partial"
+    execute_command "rm -rf ${(q)tmp}"
+    execute_command "{ git_clone ${(q)TERMINAL_THEMES_URL} ${(q)tmp} '' 1 && mv ${(q)tmp} ${(q)TERMINAL_THEMES_DIR}; } < /dev/null > /dev/null 2>&1 &!" "show"
+    return 0
+  fi
+  local theme_file="${TERMINAL_THEMES_DIR}/themes/${TERMINAL_THEME}.terminal"
+  local stamp="${WORK_DIR}/terminal-theme-${TERMINAL_THEME}.stamp"
+  local imported="${WORK_DIR}/terminal-theme-imported-${TERMINAL_THEME}.stamp"
+  [[ -f "${theme_file}" ]] || return 0
+  [[ "${DO_FORCE}" = "true" || ! -f "${stamp}" ]] || return 0
+  (( $+commands[osascript] )) || return 0
+  # Import (once), then make the profile the default, and mark it done only when Terminal.app accepted it
+  local cmd="{ if [ ! -f ${(q)imported} ]; then open -g -a Terminal ${(q)theme_file} && touch ${(q)imported} && sleep 2; fi; osascript"
+  local line
+  for line in 'on run argv' 'tell application "Terminal"' 'set default settings to first settings set whose name is (item 1 of argv)' \
+    'end tell' 'end run'; do
+    cmd+=" -e ${(q)line}"
+  done
+  cmd+=" ${(q)TERMINAL_THEME} && touch ${(q)stamp}; } < /dev/null > /dev/null 2>&1 &!"
+  execute_command "${cmd}" "show"
+}
+
 # iTerm2 colour presets: when iTerm2 is the terminal, the iTerm2-Color-Schemes repository is cloned into
 # ~/.ussuri/iterm2-color-schemes if it is not there. The clone is detached and runs in the background, so the login does
 # not wait for the network. It is made into a .partial folder and renamed when complete, so an interrupted clone is
@@ -3226,7 +3266,7 @@ check_iterm_themes () {
 # first. It is done once per theme name (a stamp file per name), so colours changed by hand are kept until ITERM2_THEME
 # changes or --force. The original profile is kept in ~/.ussuri/iterm2-before-theme.plist (once) to put back by hand.
 
-ITERM2_THEME="${ITERM2_THEME:-Tank}"
+ITERM2_THEME="${ITERM2_THEME-Chalk}"
 
 check_iterm_theme () {
   is_osx || return 0
@@ -4543,7 +4583,8 @@ print_config_template () {
 #TERMINAL_FONT_MAX_AGE=1        # days between checks of the Terminal.app font (--force checks now)
 #TERMINAL_LOGGING=true          # Terminal.app and Ghostty (default on): record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included. false turns it off
 #ITERM_LOGGING=true             # iTerm2 (macOS, default on): turn on session logging for the default profile (Automatically Log, Plain Text Logging). Not changed while iTerm2 is running
-#ITERM2_THEME=Tank              # iTerm2 (macOS, default Tank): the colour scheme from the iTerm2-Color-Schemes clone (schemes/NAME.itermcolors) written into the default profile, once per name, while iTerm2 is not running. Empty leaves the colours alone
+#ITERM2_THEME=Chalk             # iTerm2 (macOS, default Chalk):the colour scheme from the iTerm2-Color-Schemes clone (schemes/NAME.itermcolors) written into the default profile, once per name, while iTerm2 is not running. Empty leaves the colours alone
+#TERMINAL_THEME=Chalk           # Terminal.app (macOS, default Chalk): clone macos-terminal-themes into ~/.ussuri in Terminal.app, then import themes/NAME.terminal once and make it the default profile. Empty turns this off
 #ITERM2_THEMES=true             # iTerm2 (default on): clone the iTerm2-Color-Schemes repository into ~/.ussuri/iterm2-color-schemes in the background, if it is not there (ITERM2_THEMES_URL and ITERM2_THEMES_REF set the source and a pin)
 #ITERM2_SHELL_INTEGRATION=true  # iTerm2 (default on): when iTerm2 is the terminal, source ~/.iterm2_shell_integration.zsh, installing it first if missing (downloads the installer and runs it; set ITERM2_INSTALL_SHA256 to check it)
 #ASSUME_YES=true            # never prompt: no debconf dialogs, Homebrew installer unattended, --confirm answered yes
@@ -6521,6 +6562,7 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   phase iterm_shell check_iterm_shell_integration
   phase iterm_themes check_iterm_themes
   phase iterm_theme check_iterm_theme
+  phase terminal_theme check_terminal_themes
 
   if [[ "${DO_POSH_CHECK}" = "true" ]]; then
     phase posh check_posh_config
