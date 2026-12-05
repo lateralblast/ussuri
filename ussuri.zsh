@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.3.4
+# Version: 2.3.7
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3198,6 +3198,130 @@ iterm_logging_apply () {
   rm -f "${scratch}"
 }
 
+# iTerm2 colour presets: when iTerm2 is the terminal, the iTerm2-Color-Schemes repository is cloned into
+# ~/.ussuri/iterm2-color-schemes if it is not there. The clone is detached and runs in the background, so the login does
+# not wait for the network. It is made into a .partial folder and renamed when complete, so an interrupted clone is
+# started again on the next login. Importing a preset into iTerm2 is a separate step.
+
+ITERM2_THEMES="${ITERM2_THEMES:-true}"
+ITERM2_THEMES_URL="${ITERM2_THEMES_URL:-https://github.com/mbadolato/iTerm2-Color-Schemes.git}"
+ITERM2_THEMES_REF="${ITERM2_THEMES_REF:-}"
+ITERM2_THEMES_DIR="${HOME_DIR}/.ussuri/iterm2-color-schemes"
+
+check_iterm_themes () {
+  [[ "${ITERM2_THEMES}" = "true" ]] || return 0
+  [[ "${TERM_PROGRAM}" = "iTerm.app" ]] || return 0
+  is_read_only && return 0
+  have_lock || return 0
+  [[ -d "${ITERM2_THEMES_DIR}" ]] && return 0
+  (( $+commands[git] )) || return 0
+  local tmp="${ITERM2_THEMES_DIR}.partial"
+  execute_command "rm -rf ${(q)tmp}"
+  execute_command "{ git_clone ${(q)ITERM2_THEMES_URL} ${(q)tmp} ${(q)ITERM2_THEMES_REF} 1 && mv ${(q)tmp} ${(q)ITERM2_THEMES_DIR}; } < /dev/null > /dev/null 2>&1 &!" "show"
+}
+
+# iTerm2 colour scheme: ITERM2_THEME (default Tank) names a preset in the iTerm2-Color-Schemes clone (schemes/NAME.itermcolors),
+# and its colours are written into the default profile the same way session logging is (export, PlistBuddy, import), so it
+# is done only while iTerm2 is not running. PlistBuddy's Merge keeps keys that already exist, so the colour keys are deleted
+# first. It is done once per theme name (a stamp file per name), so colours changed by hand are kept until ITERM2_THEME
+# changes or --force. The original profile is kept in ~/.ussuri/iterm2-before-theme.plist (once) to put back by hand.
+
+ITERM2_THEME="${ITERM2_THEME:-Tank}"
+
+check_iterm_theme () {
+  is_osx || return 0
+  have_lock || return 0
+  is_read_only && return 0
+  # The name goes into the default profile's name and an AppleScript string, so no slashes, quotes or leading dots
+  [[ -n "${ITERM2_THEME}" && "${ITERM2_THEME}" != */* && "${ITERM2_THEME}" != .* && "${ITERM2_THEME}" != *[\"\\]* ]] || return 0
+  local theme_file="${ITERM2_THEMES_DIR}/schemes/${ITERM2_THEME}.itermcolors"
+  local stamp="${WORK_DIR}/iterm-theme-${ITERM2_THEME}.stamp"
+  local live_stamp="${WORK_DIR}/iterm-theme-live-${ITERM2_THEME}.stamp"
+  [[ -f "${theme_file}" ]] || return 0
+  if pgrep -x iTerm2 > /dev/null 2>&1; then
+    # iTerm2 is open: its default profile cannot be written, so the open sessions get the preset through AppleScript
+    # (once per name, even when the default was written earlier), and the default is written at a login with iTerm2 closed
+    [[ "${DO_FORCE}" = "true" || ! -f "${live_stamp}" ]] || return 0
+    (( $+commands[osascript] )) || return 0
+    iterm_theme_live "${theme_file}" "${live_stamp}"
+    return 0
+  fi
+  [[ "${DO_FORCE}" = "true" || ! -f "${stamp}" ]] || return 0
+  (( $+commands[defaults] )) || return 0
+  [[ -x /usr/libexec/PlistBuddy ]] || return 0
+  iterm_theme_apply "${theme_file}" && execute_command "touch ${(q)stamp}"
+}
+
+# Import the preset into iTerm2 (open does that for a .itermcolors file) and set it on every open session. It runs
+# detached, so the login does not wait for AppleScript; the stamp is written only when it has worked. New windows use
+# the default profile, which is written when iTerm2 is closed.
+iterm_theme_live () {
+  local theme_file="$1" stamp="$2" line
+  # The script returns how many sessions it set: with no window open nothing is set, and the stamp is not written, so the
+  # next login with a window open does it
+  local -a lines=( 'tell application "iTerm2"' 'set n to 0' 'repeat with w in windows' 'repeat with t in tabs of w' 'repeat with s in sessions of t'
+    "set color preset of s to \"${ITERM2_THEME}\"" 'set n to n + 1' 'end repeat' 'end repeat' 'end repeat' 'return n' 'end tell' )
+  # Importing makes a new preset each time (iTerm2 asks about a duplicate), so the preset is imported once: the import has
+  # its own stamp, and later runs only set it
+  local imported="${WORK_DIR}/iterm-theme-imported-${ITERM2_THEME}.stamp"
+  local cmd="{ if [ ! -f ${(q)imported} ]; then open -g -a iTerm ${(q)theme_file} && touch ${(q)imported} && sleep 2; fi; n=\$(osascript"
+  for line in "${lines[@]}"; do
+    cmd+=" -e ${(q)line}"
+  done
+  cmd+=") && [ \"\${n:-0}\" -gt 0 ] && touch ${(q)stamp}; } < /dev/null > /dev/null 2>&1 &!"
+  verbose_message "iTerm2 is open: the ${ITERM2_THEME} colours are set on the open sessions (new windows get them when iTerm2 is closed)"
+  execute_command "${cmd}" "show"
+}
+
+iterm_theme_apply () {
+  local theme_file="$1" domain="com.googlecode.iterm2" pb="/usr/libexec/PlistBuddy" scratch guid index=0 profile key i
+  local backup="${HOME_DIR}/.ussuri/iterm2-before-theme.plist"
+  local -a keys=( "Background Color" "Bold Color" "Badge Color" "Cursor Color" "Cursor Guide Color" "Cursor Text Color"
+    "Foreground Color" "Link Color" "Match Background Color" "Selected Text Color" "Selection Color" )
+  for (( i = 0; i < 16; i++ )); do keys+=( "Ansi ${i} Color" ); done
+  if pgrep -x iTerm2 > /dev/null 2>&1; then
+    # Said only in iTerm2 itself: from another terminal the notice is noise (the check still runs again at the next login)
+    [[ "${TERM_PROGRAM}" = "iTerm.app" ]] && notice_message "iTerm2 is running, so the ${ITERM2_THEME} colours were not set (quit iTerm2, then open a new window)"
+    return 1
+  fi
+  guid=$( defaults read "${domain}" "Default Bookmark Guid" 2> /dev/null )
+  [[ -n "${guid}" ]] || return 1
+  scratch=$( mktemp ) || return 1
+  if ! defaults export "${domain}" "${scratch}" > /dev/null 2>&1; then
+    rm -f "${scratch}"
+    return 1
+  fi
+  while profile=$( "${pb}" -c "Print :New\ Bookmarks:${index}:Guid" "${scratch}" 2> /dev/null ); do
+    [[ "${profile}" = "${guid}" ]] && break
+    index=$(( index + 1 ))
+  done
+  if [[ "${profile}" != "${guid}" ]]; then
+    notice_message "iTerm2 has no default profile to set the ${ITERM2_THEME} colours on"
+    rm -f "${scratch}"
+    return 1
+  fi
+  [[ -f "${backup}" ]] || execute_command "cp ${(q)scratch} ${(q)backup}"
+  for key in "${keys[@]}"; do
+    "${pb}" -c "Delete :New\ Bookmarks:${index}:${key// /\\ }" "${scratch}" > /dev/null 2>&1
+  done
+  if ! "${pb}" -c "Merge \"${theme_file}\" :New\ Bookmarks:${index}" "${scratch}" > /dev/null 2>&1; then
+    notice_message "Could not read ${theme_file}, so the iTerm2 colours were not set"
+    rm -f "${scratch}"
+    return 1
+  fi
+  # iTerm2 keeps a separate set for dark and light mode ("Background Color (Dark)" and so on) and uses the one that
+  # matches the system appearance, so the theme goes into both as well
+  for key in "${keys[@]}"; do
+    for mode in Dark Light; do
+      "${pb}" -c "Delete :New\ Bookmarks:${index}:${key// /\\ }\ (${mode})" "${scratch}" > /dev/null 2>&1
+      "${pb}" -c "Copy :New\ Bookmarks:${index}:${key// /\\ } :New\ Bookmarks:${index}:${key// /\\ }\ (${mode})" "${scratch}" > /dev/null 2>&1
+    done
+  done
+  verbose_message "iTerm2 default profile: colours set to ${ITERM2_THEME}"
+  execute_command "defaults import ${(q)domain} ${(q)scratch}"
+  rm -f "${scratch}"
+}
+
 # iTerm2 shell integration: when ITERM2_SHELL_INTEGRATION is true and iTerm2 is the terminal, the file that iTerm2's
 # installer writes (~/.iterm2_shell_integration.zsh) is sourced into the shell. A missing file is installed first, through
 # fetch_and_run (the installer is downloaded, then run, never piped into a shell), so the first login with it on needs the
@@ -4419,6 +4543,8 @@ print_config_template () {
 #TERMINAL_FONT_MAX_AGE=1        # days between checks of the Terminal.app font (--force checks now)
 #TERMINAL_LOGGING=true          # Terminal.app and Ghostty (default on): record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included. false turns it off
 #ITERM_LOGGING=true             # iTerm2 (macOS, default on): turn on session logging for the default profile (Automatically Log, Plain Text Logging). Not changed while iTerm2 is running
+#ITERM2_THEME=Tank              # iTerm2 (macOS, default Tank): the colour scheme from the iTerm2-Color-Schemes clone (schemes/NAME.itermcolors) written into the default profile, once per name, while iTerm2 is not running. Empty leaves the colours alone
+#ITERM2_THEMES=true             # iTerm2 (default on): clone the iTerm2-Color-Schemes repository into ~/.ussuri/iterm2-color-schemes in the background, if it is not there (ITERM2_THEMES_URL and ITERM2_THEMES_REF set the source and a pin)
 #ITERM2_SHELL_INTEGRATION=true  # iTerm2 (default on): when iTerm2 is the terminal, source ~/.iterm2_shell_integration.zsh, installing it first if missing (downloads the installer and runs it; set ITERM2_INSTALL_SHA256 to check it)
 #ASSUME_YES=true            # never prompt: no debconf dialogs, Homebrew installer unattended, --confirm answered yes
 #DO_HISTORY=false           # leave history settings to the system
@@ -6393,6 +6519,8 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   phase iterm check_iterm_logging
   iterm_log_modes
   phase iterm_shell check_iterm_shell_integration
+  phase iterm_themes check_iterm_themes
+  phase iterm_theme check_iterm_theme
 
   if [[ "${DO_POSH_CHECK}" = "true" ]]; then
     phase posh check_posh_config

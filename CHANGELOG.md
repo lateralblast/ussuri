@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.7] - 2026-12-05
+
+### Changed
+
+- `ITERM2_THEME` also applies while iTerm2 is open: the preset is imported with `open` and set on every open session through AppleScript, once per theme name, in the background. The default profile is still written when iTerm2 is closed, so new windows get the theme after that. macOS may ask to let the shell control iTerm2 the first time.
+
+## [2.3.6] - 2026-12-05
+
+### Added
+
+- `ITERM2_THEME` (default `Tank`): the colour scheme from the iTerm2-Color-Schemes clone (`schemes/NAME.itermcolors`) is written into the default iTerm2 profile on macOS, once per theme name, while iTerm2 is not running. Colours changed by hand are kept until the name changes or `--force` is given. An empty value leaves the colours alone. The original profile is kept in `~/.ussuri/iterm2-before-theme.plist`.
+
+## [2.3.5] - 2026-12-05
+
+### Added
+
+- `ITERM2_THEMES` (default `true`): in iTerm2, a login clones the iTerm2-Color-Schemes repository into `~/.ussuri/iterm2-color-schemes` if it is not there. The clone runs in the background, so the login does not wait for it, and an interrupted clone is started again on the next login. `ITERM2_THEMES_URL` and `ITERM2_THEMES_REF` set the source and an optional pin. Importing a preset into iTerm2 is not done yet.
+
 ## [2.3.4] - 2026-12-05
 
 ### Added

@@ -4727,7 +4727,7 @@ EOF
   stub curl "cat ${TMP}/iterm-installer.sh"
   # A login that prints whether the integration was sourced into the same shell (the script is sourced, not run)
   login () {
-    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false "$@" \
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false "$@" \
       PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
 print -r -- "[${ITERM_INTEGRATION_LOADED}]"' zsh "${SCRIPT}" 2> /dev/null | tail -1
@@ -4742,6 +4742,170 @@ print -r -- "[${ITERM_INTEGRATION_LOADED}]"' zsh "${SCRIPT}" 2> /dev/null | tail
   check "with the file in place, it is sourced without running the installer again" "$( login ITERM2_SHELL_INTEGRATION=true TERM_PROGRAM=iTerm.app )" "[yes]"
   check "and the installer does not run" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "no"
   rm -f "${STUBS}/curl"
+}
+
+test_iterm_themes () {
+  if ! (( $+commands[git] )); then
+    print -r -- "  skip  git is not here"
+    return
+  fi
+  new_home
+  : > "${LOG}"
+  # A local repository standing in for iTerm2-Color-Schemes, so nothing is fetched from the network
+  local src="${TMP}/schemes-src" dest="${H}/.ussuri/iterm2-color-schemes" waited
+  rm -rf "${src}"
+  mkdir -p "${src}"
+  print -r -- "<plist/>" > "${src}/Dracula.itermcolors"
+  git -C "${src}" init -q
+  git -C "${src}" add Dracula.itermcolors
+  git -C "${src}" -c user.name=test -c user.email=test@example.invalid commit -q -m presets
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_SHELL_INTEGRATION=false \
+      ITERM2_THEMES_URL="file://${src}" "$@" \
+      PATH="${TEST_PATH_PREFIX}${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  # Outside iTerm2 nothing is cloned
+  login TERM_PROGRAM=Apple_Terminal
+  sleep 2
+  check "outside iTerm2 nothing is cloned" "$( [[ -e "${dest}" ]] && print yes || print no )" "no"
+  # In iTerm2 the clone runs in the background: wait for it, up to 30 seconds
+  login TERM_PROGRAM=iTerm.app
+  waited=0
+  while [[ ! -d "${dest}" ]] && (( waited < 30 )); do sleep 1; waited=$(( waited + 1 )); done
+  check "in iTerm2 the repository is cloned in the background" "$( [[ -f "${dest}/Dracula.itermcolors" ]] && print yes || print no )" "yes"
+  check "and no partial folder is left" "$( [[ -e "${dest}.partial" ]] && print yes || print no )" "no"
+  # Once it is there it is not cloned again: a file added to the clone is still there after a login
+  print -r -- "keep" > "${dest}/keep.txt"
+  login TERM_PROGRAM=iTerm.app
+  sleep 2
+  check "a login with the clone in place leaves it alone" "$( [[ -f "${dest}/keep.txt" ]] && print yes || print no )" "yes"
+  rm -rf "${dest}"
+  login TERM_PROGRAM=iTerm.app ITERM2_THEMES=false
+  sleep 2
+  check "ITERM2_THEMES=false clones nothing" "$( [[ -e "${dest}" ]] && print yes || print no )" "no"
+  rm -rf "${src}"
+}
+
+test_iterm_theme () {
+  if [[ ! -x /usr/libexec/PlistBuddy ]]; then
+    print -r -- "  skip  PlistBuddy is not here (macOS only)"
+    return
+  fi
+  new_home
+  : > "${LOG}"
+  # The default profile (G2, second) with its own colours and a key the theme does not have, plus another profile
+  local fixture="${H}/iterm-fixture.plist" theme="${H}/.ussuri/iterm2-color-schemes/schemes/Tank.itermcolors" orig pb=/usr/libexec/PlistBuddy
+  mkdir -p "${H}/.ussuri/iterm2-color-schemes/schemes"
+  cat > "${fixture}" << 'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Default Bookmark Guid</key><string>G2</string>
+<key>New Bookmarks</key><array>
+<dict><key>Guid</key><string>G1</string><key>Name</key><string>Other</string><key>Background Color</key><dict><key>Red Component</key><real>0.2</real></dict></dict>
+<dict><key>Guid</key><string>G2</string><key>Name</key><string>Default</string><key>Keep Me</key><string>yes</string><key>Background Color</key><dict><key>Red Component</key><real>0.2</real></dict><key>Ansi 0 Color</key><dict><key>Red Component</key><real>0.0</real></dict></dict>
+</array>
+</dict></plist>
+EOF
+  # A theme with a new background and a new ANSI 0; the profile's Keep Me is not in it
+  cat > "${theme}" << 'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Background Color</key><dict><key>Red Component</key><real>0.9</real></dict>
+<key>Ansi 0 Color</key><dict><key>Red Component</key><real>0.5</real></dict>
+</dict></plist>
+EOF
+  orig=$(<"${STUBS}/defaults")
+  sed "s#__LOG__#${LOG}#; s#__FIXTURE__#${fixture}#" > "${STUBS}/defaults" << 'EOF'
+#!/bin/sh
+echo "defaults $*" >> __LOG__
+case "$1" in
+  read) if [ "$3" = "Default Bookmark Guid" ]; then echo G2; exit 0; fi; exit 1 ;;
+  export) cp __FIXTURE__ "$3"; exit 0 ;;
+  import) cp "$3" __FIXTURE__; echo "imported" >> __LOG__; exit 0 ;;
+  write) exit 0 ;;
+esac
+exit 1
+EOF
+  cat > "${STUBS}/pgrep" << 'EOF'
+#!/bin/sh
+[ -n "${FAKE_ITERM}" ] && exit 0
+exit 1
+EOF
+  chmod +x "${STUBS}/pgrep"
+  # open and osascript are stubs that log their calls, so nothing reaches the real iTerm2
+  stub open "echo \"open \$*\" >> ${LOG}"
+  stub osascript "echo \"osascript \$*\" >> ${LOG}; echo 1"
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false "$@" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  login
+  check "Tank is set by default: the default profile's background is the theme's" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color:Red\\ Component" "${fixture}" 2> /dev/null )" "0.900000"
+  check "and its ANSI 0 is replaced" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Ansi\\ 0\\ Color:Red\\ Component" "${fixture}" 2> /dev/null )" "0.500000"
+  check "the dark and light variants get the theme too" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color\\ \\(Dark\\):Red\\ Component" "${fixture}" 2> /dev/null )$( "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color\\ \\(Light\\):Red\\ Component" "${fixture}" 2> /dev/null )" "0.9000000.900000"
+  check "a key the theme does not have is kept" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Keep\\ Me" "${fixture}" 2> /dev/null )" "yes"
+  check "the other profile is left alone" "$( "${pb}" -c "Print :New\\ Bookmarks:0:Background\\ Color:Red\\ Component" "${fixture}" 2> /dev/null )" "0.200000"
+  check "the colours are imported once" "$( grep -c '^imported' "${LOG}" )" "1"
+  check "the original profile is kept" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color:Red\\ Component" "${H}/.ussuri/iterm2-before-theme.plist" 2> /dev/null )" "0.200000"
+  login
+  check "a login with the theme already set does not import again" "$( grep -c '^imported' "${LOG}" )" "1"
+  # Colours changed by hand are kept: the stamp is per theme name, so the same name is not applied again
+  "${pb}" -c "Set :New\\ Bookmarks:1:Background\\ Color:Red\\ Component 0.3" "${fixture}" > /dev/null 2>&1
+  login
+  check "and a hand change is kept" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color:Red\\ Component" "${fixture}" 2> /dev/null )" "0.300000"
+  login ITERM2_THEME=
+  check "an empty ITERM2_THEME leaves the colours alone" "$( grep -c '^imported' "${LOG}" )" "1"
+  login ITERM2_THEME=Missing
+  check "a theme that is not in the clone does nothing" "$( grep -c '^imported' "${LOG}" )" "1"
+  login ITERM2_THEME=../Tank
+  check "a name with a path in it is refused" "$( grep -c '^imported' "${LOG}" )" "1"
+  rm -f "${H}/.ussuri/iterm-theme-Tank.stamp"
+  login FAKE_ITERM=1 TERM_PROGRAM=iTerm.app
+  check "with iTerm2 running nothing is changed" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color:Red\\ Component" "${fixture}" 2> /dev/null )" "0.300000"
+  # With iTerm2 open the preset is imported and set on the open sessions by AppleScript, once, in the background
+  # The background job from the login above has finished by now, so it cannot write into the fresh log or the stamps
+  sleep 3
+  rm -f "${H}/.ussuri/iterm-theme-live-Tank.stamp" "${H}/.ussuri/iterm-theme-Tank.stamp" "${H}/.ussuri/iterm-theme-imported-Tank.stamp"
+  : > "${LOG}"
+  login FAKE_ITERM=1 TERM_PROGRAM=iTerm.app
+  local waited=0
+  while [[ ! -f "${H}/.ussuri/iterm-theme-live-Tank.stamp" ]] && (( waited < 15 )); do sleep 1; waited=$(( waited + 1 )); done
+  check "with iTerm2 open the preset is imported" "$( grep -c '^open .*Tank.itermcolors' "${LOG}" )" "1"
+  check "and set on the open sessions with AppleScript" "$( grep -c 'set color preset of s to "Tank"' "${LOG}" )" "1"
+  check "and the default profile is left for when iTerm2 is closed" "$( grep -c '^imported' "${LOG}" )" "0"
+  login FAKE_ITERM=1 TERM_PROGRAM=iTerm.app
+  sleep 3
+  check "a login with iTerm2 open and the preset already set does not ask again" "$( grep -c '^osascript' "${LOG}" )" "1"
+  check "and the default profile is still left for when iTerm2 is closed" "$( grep -c '^imported' "${LOG}" )" "0"
+  rm -f "${STUBS}/open" "${STUBS}/osascript"
+  # The preset is imported once, so a later run with the stamps cleared sets it without importing again
+  rm -f "${H}/.ussuri/iterm-theme-live-Tank.stamp"
+  login FAKE_ITERM=1 TERM_PROGRAM=iTerm.app
+  sleep 3
+  check "the preset is not imported a second time" "$( grep -c '^open ' "${LOG}" )" "1"
+  # With no window open AppleScript sets nothing (it returns 0), so the stamp is not written and the next login tries again
+  rm -f "${H}/.ussuri/iterm-theme-live-Tank.stamp"
+  stub osascript "echo \"osascript \$*\" >> ${LOG}; echo 0"
+  login FAKE_ITERM=1 TERM_PROGRAM=iTerm.app
+  sleep 3
+  check "with no window open, the preset is not marked as set" "$( [[ -f "${H}/.ussuri/iterm-theme-live-Tank.stamp" ]] && print yes || print no )" "no"
+  # Once the default is written, opening iTerm2 still sets the open sessions
+  stub osascript "echo \"osascript \$*\" >> ${LOG}; echo 1"
+  rm -f "${H}/.ussuri/iterm-theme-live-Tank.stamp"
+  stub osascript "echo \"osascript \$*\" >> ${LOG}; echo 1"
+  : > "${LOG}"
+  login FAKE_ITERM=1 TERM_PROGRAM=iTerm.app
+  waited=0
+  while [[ ! -f "${H}/.ussuri/iterm-theme-live-Tank.stamp" ]] && (( waited < 15 )); do sleep 1; waited=$(( waited + 1 )); done
+  check "with the default already written, iTerm2 open still sets the open sessions" "$( grep -c '^osascript' "${LOG}" )" "1"
+  rm -f "${STUBS}/osascript"
+  check "and the next login outside iTerm2 sets it" "$( login; "${pb}" -c "Print :New\\ Bookmarks:1:Background\\ Color:Red\\ Component" "${fixture}" 2> /dev/null )" "0.900000"
+  print -r -- "${orig}" > "${STUBS}/defaults"
+  rm -f "${STUBS}/pgrep"
 }
 
 # Run
