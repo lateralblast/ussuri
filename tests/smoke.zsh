@@ -4502,7 +4502,7 @@ EOF
   check "a login in Terminal.app sets the profile's font and size" "$( cat "${TMP}/terminal.state" )" "Clear Dark|FiraCodeNF-Reg|12"
   check "and writes it once" "$( grep -c 'set font name' "${LOG}" )" "1"
   login Apple_Terminal
-  check "a second login within the day does not ask Terminal again" "$( calls osascript )" "2"
+  check "a second login within the day does not ask Terminal again (the first login read and wrote, and read the default profile)" "$( calls osascript )" "3"
   rm -f "${H}/.ussuri/terminal.stamp"
   login Apple_Terminal
   check "a check with the font right reads it but does not write" "$( grep -c 'set font name' "${LOG}" )" "1"

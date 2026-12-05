@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.4.0
+# Version: 2.4.1
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3098,6 +3098,21 @@ check_terminal_font () {
       cmd+=" -e ${(q)line}"
     done
     cmd+=" ${(q)TERMINAL_PROFILE} ${(q)TERMINAL_FONT} ${(q)TERMINAL_FONT_SIZE}"
+    execute_command "${cmd}"
+  fi
+  # The default profile is the one new windows use, which is the theme (TERMINAL_THEME) and so has its own font from its
+  # .terminal file, so it gets the font too
+  local default_font
+  default_font=$( osascript -e 'tell application "Terminal"' -e 'set s to default settings' \
+    -e 'return (font name of s) & "|" & ((font size of s) as text)' -e 'end tell' 2> /dev/null )
+  if [[ -n "${default_font}" && "${default_font}" != "${TERMINAL_FONT}|${TERMINAL_FONT_SIZE}" ]]; then
+    local line cmd="osascript"
+    for line in 'on run argv' 'tell application "Terminal"' 'set s to default settings' \
+      'set font name of s to (item 1 of argv)' 'set font size of s to ((item 2 of argv) as integer)' \
+      'end tell' 'end run'; do
+      cmd+=" -e ${(q)line}"
+    done
+    cmd+=" ${(q)TERMINAL_FONT} ${(q)TERMINAL_FONT_SIZE}"
     execute_command "${cmd}"
   fi
   execute_command "touch ${(q)TERMINAL_STAMP}"

@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.4.1] - 2026-12-05
+
+### Fixed
+
+- `TERMINAL_FONT` is set on the default Terminal.app profile as well as `TERMINAL_PROFILE`, so new windows get it when the default is the theme (which carries its own font).
+
 ## [2.4.0] - 2026-12-05
 
 ### Added
