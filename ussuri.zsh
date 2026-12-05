@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.3.7
+# Version: 2.3.8
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -6623,6 +6623,20 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   if [[ "${USSURI_SESSION_NEW}" = "true" ]]; then
     unset USSURI_SESSION_NEW
     [[ -o interactive ]] && notice_message "This session is logged to ${USSURI_SESSION_LOG} (turn it off: ${SCRIPT_FILE/#${HOME_DIR}/~} --set TERMINAL_LOGGING false)"
+  fi
+
+  # In an iTerm2 session with ITERM_LOGGING on, say where iTerm2 logs it, once per session. iTerm2 names each log with the
+  # session's id (termid and GUID, the two halves of ITERM_SESSION_ID), so the file is found by its name with no process.
+  # A nested shell inherits USSURI_ITERM_LOG_NOTED and says nothing
+  if [[ -o interactive ]] && [[ "${TERM_PROGRAM}" = "iTerm.app" ]] && [[ "${ITERM_LOGGING}" = "true" ]] \
+    && [[ -n "${ITERM_SESSION_ID}" ]] && [[ "${USSURI_ITERM_LOG_NOTED}" != "${ITERM_SESSION_ID}" ]]; then
+    ITERM_LOG_TERM="${ITERM_SESSION_ID%%:*}"
+    ITERM_LOG_GUID="${ITERM_SESSION_ID#*:}"
+    ITERM_LOG_FILES=( "${HOME_DIR}/.ussuri/logs"/iterm-*.*.${ITERM_LOG_TERM}.${ITERM_LOG_GUID}.*.log(N) )
+    if (( ${#ITERM_LOG_FILES} )); then
+      export USSURI_ITERM_LOG_NOTED="${ITERM_SESSION_ID}"
+      notice_message "This session is logged by iTerm2 to ${ITERM_LOG_FILES[1]} (ITERM_LOGGING false stops ussuri setting it)"
+    fi
   fi
 
   # The default window title, before each prompt (once, and not at all when TERMINAL_TITLE is "none")

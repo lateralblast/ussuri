@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.8] - 2026-12-05
+
+### Added
+
+- An iTerm2 session with `ITERM_LOGGING` on prints where iTerm2 logs it, once per session, like the Terminal.app notice. The log is found by the session's id in its name.
+
+### Fixed
+
+- The iTerm2 colour preset is imported once: a repeat import made a duplicate preset (`Tank (2)`) and iTerm2 asked about it.
+- The iTerm2 default profile gets the theme's dark and light colour sets too, since iTerm2 uses those when they exist.
+- The open-session colours are marked as set only when a session was actually changed, so they are tried again when a window is open.
+
 ## [2.3.7] - 2026-12-05
 
 ### Changed

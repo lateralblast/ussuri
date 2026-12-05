@@ -4908,6 +4908,30 @@ EOF
   rm -f "${STUBS}/pgrep"
 }
 
+test_iterm_session_log_notice () {
+  # An iTerm2 session says where iTerm2 logs it, found by the session's id in the log's name
+  new_home
+  local guid="F2E187E4-AB46-4656-A6F4-873AC0EC38D3" out other log="${H}/.ussuri/logs/iterm-20261205_135225.Default.w1t0p0.F2E187E4-AB46-4656-A6F4-873AC0EC38D3.48012.4179953402.log"
+  mkdir -p "${H}/.ussuri/logs"; : > "${log}"
+  # Both start with the same environment: the defaults stub answers no profile, so iTerm2 logging is not touched
+  iterm_shell_login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERM_PROGRAM=iTerm.app ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false \
+      TERMINAL_LOGGING=false "$@" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" 2>&1' zsh "${SCRIPT}" 2> /dev/null
+  }
+  out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} )
+  check "an iTerm2 session says where iTerm2 logs it" "$( print -r -- "${out}" | grep -c "logged by iTerm2 to ${log} " )" "1"
+  out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} USSURI_ITERM_LOG_NOTED=w1t0p0:${guid} )
+  check "a nested shell in the same session says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
+  out=$( iterm_shell_login ITERM_SESSION_ID=w2t0p0:AAAAAAAA-0000-0000-0000-000000000000 )
+  check "a session with no log of its own says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
+  out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} ITERM_LOGGING=false )
+  check "with ITERM_LOGGING=false it says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
+  out=$( iterm_shell_login ITERM_SESSION_ID=w1t0p0:${guid} TERM_PROGRAM=Apple_Terminal )
+  check "outside iTerm2 it says nothing" "$( print -r -- "${out}" | grep -c "logged by iTerm2" )" "0"
+}
+
 # Run
 
 make_stubs
