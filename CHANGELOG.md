@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.5.1] - 2026-12-05
+
+### Fixed
+
+- The iTerm2 font check writes its stamp even when the font could not be applied (for example, iTerm2 has no default profile yet), so a login does not run `pgrep` again after the first time. While iTerm2 is open the check still runs, and it is tried again once iTerm2 is closed. To try again after a failure, use `--force` or change `ITERM2_FONT`.
+- The zsh completion lists `ITERM2_FONT`, `ITERM2_SHELL_INTEGRATION`, `ITERM2_THEME`, `ITERM2_THEMES` and `TERMINAL_THEME`, as the config template does, so the smoke test that compares them passes.
+
 ## [2.5.0] - 2026-12-05
 
 ### Added

@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.5.0
+# Version: 2.5.1
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3235,10 +3235,13 @@ check_iterm_font () {
   [[ -n "${ITERM2_FONT}" && "${ITERM2_FONT}" != *[\"\\]* ]] || return 0
   local stamp="${WORK_DIR}/iterm-font-${ITERM2_FONT// /_}.stamp"
   [[ "${DO_FORCE}" = "true" || ! -f "${stamp}" ]] || return 0
-  pgrep -x iTerm2 > /dev/null 2>&1 && return 0
   (( $+commands[defaults] )) || return 0
   [[ -x /usr/libexec/PlistBuddy ]] || return 0
-  iterm_font_apply && execute_command "touch ${(q)stamp}"
+  pgrep -x iTerm2 > /dev/null 2>&1 && return 0
+  # The stamp is written whether or not the font could be applied (no default profile yet, say), so a login
+  # does not run pgrep again; use --force, or change ITERM2_FONT, to try again
+  iterm_font_apply
+  execute_command "touch ${(q)stamp}"
 }
 
 iterm_font_apply () {
