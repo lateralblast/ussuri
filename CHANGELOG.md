@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.3.4] - 2026-12-05
+
+### Added
+
+- `ITERM2_SHELL_INTEGRATION` (default `true`): in iTerm2, the login sources `~/.iterm2_shell_integration.zsh`. If the file is missing, the iTerm2 shell integration installer is downloaded and run first, through `fetch_and_run` rather than piped into a shell. Set it to `false` to turn it off, and `ITERM2_INSTALL_SHA256` to check the installer against a checksum.
+
 ## [2.3.3] - 2026-12-03
 
 ### Changed

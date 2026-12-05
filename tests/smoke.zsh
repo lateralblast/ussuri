@@ -4716,6 +4716,34 @@ test_session_log_notice () {
   check "a shell without the new-session flag says nothing" "$( print -r -- "${out}" | grep -c "This session is logged" )" "0"
 }
 
+test_iterm_shell_integration () {
+  new_home
+  : > "${LOG}"
+  # The installer the stub curl serves: it writes the integration file into $HOME and leaves a marker
+  cat > "${TMP}/iterm-installer.sh" << 'EOF'
+touch "$HOME/installer-ran"
+printf 'ITERM_INTEGRATION_LOADED=yes\n' > "$HOME/.iterm2_shell_integration.zsh"
+EOF
+  stub curl "cat ${TMP}/iterm-installer.sh"
+  # A login that prints whether the integration was sourced into the same shell (the script is sourced, not run)
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false "$@" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1
+print -r -- "[${ITERM_INTEGRATION_LOADED}]"' zsh "${SCRIPT}" 2> /dev/null | tail -1
+  }
+  check "off when set to false: nothing is installed or sourced" "$( login ITERM2_SHELL_INTEGRATION=false TERM_PROGRAM=iTerm.app )" "[]"
+  check "and no installer runs" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "no"
+  check "not in iTerm2: nothing happens" "$( login TERM_PROGRAM=Apple_Terminal )" "[]"
+  check "and no installer runs there" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "no"
+  check "on by default in iTerm2: with no file, the installer runs and the file is sourced" "$( login TERM_PROGRAM=iTerm.app )" "[yes]"
+  check "the installer ran once" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "yes"
+  rm -f "${H}/installer-ran"
+  check "with the file in place, it is sourced without running the installer again" "$( login ITERM2_SHELL_INTEGRATION=true TERM_PROGRAM=iTerm.app )" "[yes]"
+  check "and the installer does not run" "$( [[ -e "${H}/installer-ran" ]] && print yes || print no )" "no"
+  rm -f "${STUBS}/curl"
+}
+
 # Run
 
 make_stubs

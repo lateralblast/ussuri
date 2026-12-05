@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.3.3
+# Version: 2.3.4
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3198,6 +3198,29 @@ iterm_logging_apply () {
   rm -f "${scratch}"
 }
 
+# iTerm2 shell integration: when ITERM2_SHELL_INTEGRATION is true and iTerm2 is the terminal, the file that iTerm2's
+# installer writes (~/.iterm2_shell_integration.zsh) is sourced into the shell. A missing file is installed first, through
+# fetch_and_run (the installer is downloaded, then run, never piped into a shell), so the first login with it on needs the
+# network. Sourcing happens on every login; the install only when the file is missing. Off by default.
+
+ITERM2_SHELL_INTEGRATION="${ITERM2_SHELL_INTEGRATION:-true}"
+ITERM2_SHELL_INTEGRATION_FILE="${HOME_DIR}/.iterm2_shell_integration.zsh"
+ITERM2_INSTALL_URL="${ITERM2_INSTALL_URL:-https://iterm2.com/shell_integration/v2/install_shell_integration_and_utilities.sh}"
+ITERM2_INSTALL_SHA256="${ITERM2_INSTALL_SHA256:-}"
+
+check_iterm_shell_integration () {
+  [[ "${ITERM2_SHELL_INTEGRATION}" = "true" ]] || return 0
+  [[ "${TERM_PROGRAM}" = "iTerm.app" ]] || return 0
+  is_read_only && return 0
+  if [[ ! -f "${ITERM2_SHELL_INTEGRATION_FILE}" ]]; then
+    have_lock || return 0
+    notice_message "Installing iTerm2 shell integration"
+    execute_command "fetch_and_run ${(q)ITERM2_INSTALL_URL} ${(q)ITERM2_INSTALL_SHA256}" "show"
+  fi
+  [[ -f "${ITERM2_SHELL_INTEGRATION_FILE}" ]] || return 0
+  execute_command "source ${(q)ITERM2_SHELL_INTEGRATION_FILE}"
+}
+
 # The iTerm2 and Terminal.app session logs in ~/.ussuri/logs: the folder is kept at 700 and the log files at 600, on every
 # login. A login does nothing when they already are (the globs are checked by zsh, no process is started). iTerm2 writes new
 # files with the umask it was started with, so a new log is 644 until the next login; the 700 folder keeps it private
@@ -4396,6 +4419,7 @@ print_config_template () {
 #TERMINAL_FONT_MAX_AGE=1        # days between checks of the Terminal.app font (--force checks now)
 #TERMINAL_LOGGING=true          # Terminal.app and Ghostty (default on): record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included. false turns it off
 #ITERM_LOGGING=true             # iTerm2 (macOS, default on): turn on session logging for the default profile (Automatically Log, Plain Text Logging). Not changed while iTerm2 is running
+#ITERM2_SHELL_INTEGRATION=true  # iTerm2 (default on): when iTerm2 is the terminal, source ~/.iterm2_shell_integration.zsh, installing it first if missing (downloads the installer and runs it; set ITERM2_INSTALL_SHA256 to check it)
 #ASSUME_YES=true            # never prompt: no debconf dialogs, Homebrew installer unattended, --confirm answered yes
 #DO_HISTORY=false           # leave history settings to the system
 #HISTORY_SIZE=50000         # lines kept in memory and in the history file
@@ -6368,6 +6392,7 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
 
   phase iterm check_iterm_logging
   iterm_log_modes
+  phase iterm_shell check_iterm_shell_integration
 
   if [[ "${DO_POSH_CHECK}" = "true" ]]; then
     phase posh check_posh_config
