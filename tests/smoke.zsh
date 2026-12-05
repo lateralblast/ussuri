@@ -2393,7 +2393,7 @@ test_common_aliases () {
     list="${ROOT}/files/zinit/${name}"
     check "${name}: loads common-aliases" "$( grep -c 'zinit snippet OMZP::common-aliases$' "${list}" )" "1"
   done
-  check "turbo: the marks run as the snippet's atinit and atload, in its own deferred step" "$( grep -c -E 'ice wait lucid atinit"mark_aliases" atload"plain_file_aliases; ignore_new_aliases"; zinit snippet OMZP::common-aliases$' "${ROOT}/files/zinit/zinit-turbo.zsh" )" "1"
+  check "turbo: the marks run as the snippet's atinit and atload, in its own deferred step" "$( grep -c -E 'ice wait lucid atinit"mark_aliases" atload"plain_file_aliases; lsd_for_ls; ignore_new_aliases"; zinit snippet OMZP::common-aliases$' "${ROOT}/files/zinit/zinit-turbo.zsh" )" "1"
   check "eager: marks the aliases before the snippet and ignores the new ones after it" "$( grep -B1 -A1 'zinit snippet OMZP::common-aliases$' "${ROOT}/files/zinit/zinit.zsh" | grep -v '^--' | tr '\n' ' ' )" "mark_aliases zinit snippet OMZP::common-aliases plain_file_aliases "
   load_function mark_aliases
   load_function ignore_new_aliases
@@ -2418,6 +2418,19 @@ test_common_aliases () {
   check "rm and cp lose the -i alias, an alias of yours (mv -f) and other aliases stay" "${out}" "none|none|mv -f|ls -l"
   out=$( plain_file_aliases; print -r -- "ok" )
   check "with no such aliases it does nothing" "${out}" "ok"
+}
+
+test_lsd_for_ls () {
+  local d out
+  d="$( mktemp -d )"
+  printf '#!/bin/sh\nexit 0\n' > "${d}/lsd"
+  chmod +x "${d}/lsd"
+  load_function lsd_for_ls
+  out=$( PATH="${d}:/usr/bin:/bin"; unalias ls 2> /dev/null; lsd_for_ls; print -r -- "${aliases[ls]-none}" )
+  check "ls becomes lsd when lsd is on the path" "${out}" "lsd"
+  out=$( PATH="/usr/bin:/bin"; unalias ls 2> /dev/null; lsd_for_ls; print -r -- "${aliases[ls]-none}" )
+  check "ls is left alone when lsd is not installed" "${out}" "none"
+  rm -rf "${d}"
 }
 
 test_zoxide () {

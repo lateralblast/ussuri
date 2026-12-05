@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.4.1
+# Version: 2.5.0
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -722,6 +722,15 @@ plain_file_aliases () {
   for cmd in rm cp mv; do
     [[ "${aliases[${cmd}]}" == "${cmd} -i" ]] && unalias ${cmd}
   done
+  return 0
+}
+
+# ls runs lsd when lsd is installed. common-aliases sets ls too, so this runs after it, from the same places as
+# plain_file_aliases (the plugin lists, and the atload of the turbo snippet). $+commands is zsh's command hash,
+# so this does not fork.
+
+lsd_for_ls () {
+  (( $+commands[lsd] )) && alias ls=lsd
   return 0
 }
 
@@ -6722,6 +6731,7 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
 
   if [[ -o interactive ]]; then
     alias declaude='printf "\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l\033[?1015l"'
+    lsd_for_ls
   fi
 
   # In a session just started under script (see TERMINAL_LOGGING), say where it is logged, once

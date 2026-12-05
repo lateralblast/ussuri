@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.5.0] - 2026-12-05
+
+### Added
+
+- `lsd` is a required package on macOS (Homebrew), Ubuntu, Arch, EndeavourOS, Fedora and Nix. Alpine's list does not have it: no Alpine package was confirmed.
+- `ls` runs `lsd` when `lsd` is installed. `lsd_for_ls` sets the alias after `common-aliases` in the eager list and in the turbo snippet's atload, and in the interactive login block, so `ll`, `la` and `l` use it too. `ls --color=tty` (common-aliases' form) is replaced by the alias, so pass `--color=auto` to lsd yourself if you need it. Takes effect after `--install` or `--update` copies the new lists and script.
+
 ## [2.4.1] - 2026-12-05
 
 ### Fixed

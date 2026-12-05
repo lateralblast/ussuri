@@ -21,6 +21,7 @@ git-delta
 git-lfs
 htop
 jq
+lsd
 lz4
 ImageMagick
 perl-Image-ExifTool
