@@ -4604,7 +4604,7 @@ exit 1
 EOF
   chmod +x "${STUBS}/pgrep"
   login () {
-    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false "$@" \
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM2_FONT= "$@" \
       PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   }
@@ -4839,7 +4839,7 @@ EOF
   stub open "echo \"open \$*\" >> ${LOG}"
   stub osascript "echo \"osascript \$*\" >> ${LOG}; echo 1"
   login () {
-    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false ITERM2_THEME=Tank "$@" \
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false ITERM2_SHELL_INTEGRATION=false ITERM2_THEME=Tank ITERM2_FONT= "$@" \
       PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
       "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
   }
@@ -4986,6 +4986,68 @@ test_terminal_theme () {
   check "an empty TERMINAL_THEME does nothing and clones nothing" "$( [[ -e "${dest}" ]] && print yes || print no ):$( grep -c 'set default settings' "${LOG}" )" "no:0"
   rm -f "${STUBS}/open" "${STUBS}/osascript"
   rm -rf "${src}"
+}
+
+test_iterm_font () {
+  if [[ ! -x /usr/libexec/PlistBuddy ]]; then
+    print -r -- "  skip  PlistBuddy is not here (macOS only)"
+    return
+  fi
+  new_home
+  : > "${LOG}"
+  local fixture="${H}/iterm-fixture.plist" orig pb=/usr/libexec/PlistBuddy
+  cat > "${fixture}" << 'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Default Bookmark Guid</key><string>G2</string>
+<key>New Bookmarks</key><array>
+<dict><key>Guid</key><string>G1</string><key>Name</key><string>Other</string><key>Normal Font</key><string>Monaco 12</string></dict>
+<dict><key>Guid</key><string>G2</string><key>Name</key><string>Default</string><key>Normal Font</key><string>Monaco 12</string></dict>
+</array>
+</dict></plist>
+EOF
+  orig=$(<"${STUBS}/defaults")
+  sed "s#__LOG__#${LOG}#; s#__FIXTURE__#${fixture}#" > "${STUBS}/defaults" << 'EOF'
+#!/bin/sh
+echo "defaults $*" >> __LOG__
+case "$1" in
+  read) if [ "$3" = "Default Bookmark Guid" ]; then echo G2; exit 0; fi; exit 1 ;;
+  export) cp __FIXTURE__ "$3"; exit 0 ;;
+  import) cp "$3" __FIXTURE__; echo "imported" >> __LOG__; exit 0 ;;
+  write) exit 0 ;;
+esac
+exit 1
+EOF
+  cat > "${STUBS}/pgrep" << 'EOF'
+#!/bin/sh
+[ -n "${FAKE_ITERM}" ] && exit 0
+exit 1
+EOF
+  chmod +x "${STUBS}/pgrep"
+  login () {
+    env -i HOME="${H}" USER=tester LOGNAME=tester TERM=xterm TERMINAL_LOGGING=false ITERM_LOGGING=false ITERM2_THEMES=false \
+      ITERM2_SHELL_INTEGRATION=false ITERM2_THEME= "$@" \
+      PATH="${TEST_PATH_PREFIX}${STUBS}:${H}/.rbenv/bin:${H}/.pyenv/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+      "${TEST_OS_ENV[@]}" "${EXTRA_ENV[@]}" zsh -i -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1' zsh "${SCRIPT}" > /dev/null 2>&1
+  }
+  login
+  check "the default profile's Normal Font is the default" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Normal\\ Font" "${fixture}" 2> /dev/null )" "FiraCodeNF-Reg 12"
+  check "the other profile keeps its font" "$( "${pb}" -c "Print :New\\ Bookmarks:0:Normal\\ Font" "${fixture}" 2> /dev/null )" "Monaco 12"
+  check "the original is kept" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Normal\\ Font" "${H}/.ussuri/iterm2-before-font.plist" 2> /dev/null )" "Monaco 12"
+  check "imported once" "$( grep -c '^imported' "${LOG}" )" "1"
+  login
+  check "a login with the font set does not import again" "$( grep -c '^imported' "${LOG}" )" "1"
+  rm -f "${H}/.ussuri/iterm-font-"*.stamp
+  login FAKE_ITERM=1
+  check "with iTerm2 running the font is not changed" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Normal\\ Font" "${fixture}" 2> /dev/null )" "FiraCodeNF-Reg 12"
+  "${pb}" -c "Set :New\\ Bookmarks:1:Normal\\ Font Monaco\\ 12" "${fixture}" > /dev/null 2>&1
+  login ITERM2_FONT=
+  check "an empty ITERM2_FONT leaves the font alone" "$( grep -c '^imported' "${LOG}" )" "1"
+  login ITERM2_FONT="Menlo 14"
+  check "a different value is set" "$( "${pb}" -c "Print :New\\ Bookmarks:1:Normal\\ Font" "${fixture}" 2> /dev/null )" "Menlo 14"
+  print -r -- "${orig}" > "${STUBS}/defaults"
+  rm -f "${STUBS}/pgrep"
 }
 
 # Run

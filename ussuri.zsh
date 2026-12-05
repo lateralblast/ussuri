@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.3.9
+# Version: 2.4.0
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3198,6 +3198,52 @@ iterm_logging_apply () {
   rm -f "${scratch}"
 }
 
+# iTerm2 font: ITERM2_FONT is the "Normal Font" of the default profile, in iTerm2's own form (PostScript name and size). It
+# is written the same way as the colour scheme (export, PlistBuddy, import), so only while iTerm2 is not running, once per
+# value. The original profile is kept in ~/.ussuri/iterm2-before-font.plist (once).
+
+ITERM2_FONT="${ITERM2_FONT-FiraCodeNF-Reg 12}"
+
+check_iterm_font () {
+  is_osx || return 0
+  have_lock || return 0
+  is_read_only && return 0
+  [[ -n "${ITERM2_FONT}" && "${ITERM2_FONT}" != *[\"\\]* ]] || return 0
+  local stamp="${WORK_DIR}/iterm-font-${ITERM2_FONT// /_}.stamp"
+  [[ "${DO_FORCE}" = "true" || ! -f "${stamp}" ]] || return 0
+  pgrep -x iTerm2 > /dev/null 2>&1 && return 0
+  (( $+commands[defaults] )) || return 0
+  [[ -x /usr/libexec/PlistBuddy ]] || return 0
+  iterm_font_apply && execute_command "touch ${(q)stamp}"
+}
+
+iterm_font_apply () {
+  local domain="com.googlecode.iterm2" pb="/usr/libexec/PlistBuddy" scratch guid index=0 profile
+  local backup="${HOME_DIR}/.ussuri/iterm2-before-font.plist"
+  guid=$( defaults read "${domain}" "Default Bookmark Guid" 2> /dev/null )
+  [[ -n "${guid}" ]] || return 1
+  scratch=$( mktemp ) || return 1
+  if ! defaults export "${domain}" "${scratch}" > /dev/null 2>&1; then
+    rm -f "${scratch}"
+    return 1
+  fi
+  while profile=$( "${pb}" -c "Print :New\ Bookmarks:${index}:Guid" "${scratch}" 2> /dev/null ); do
+    [[ "${profile}" = "${guid}" ]] && break
+    index=$(( index + 1 ))
+  done
+  if [[ "${profile}" != "${guid}" ]]; then
+    notice_message "iTerm2 has no default profile to set the ${ITERM2_FONT} font on"
+    rm -f "${scratch}"
+    return 1
+  fi
+  [[ -f "${backup}" ]] || execute_command "cp ${(q)scratch} ${(q)backup}"
+  "${pb}" -c "Set :New\ Bookmarks:${index}:Normal\ Font \"${ITERM2_FONT}\"" "${scratch}" > /dev/null 2>&1 \
+    || "${pb}" -c "Add :New\ Bookmarks:${index}:Normal\ Font string \"${ITERM2_FONT}\"" "${scratch}" > /dev/null 2>&1
+  verbose_message "iTerm2 default profile: font set to ${ITERM2_FONT}"
+  execute_command "defaults import ${(q)domain} ${(q)scratch}"
+  rm -f "${scratch}"
+}
+
 # Terminal.app themes: in Terminal.app, the macos-terminal-themes repository is cloned into ~/.ussuri/macos-terminal-themes
 # if it is not there (in the background, as for the iTerm2 schemes). TERMINAL_THEME (default Chalk) names a theme in its
 # themes/ folder: the .terminal file is imported once (open does that, and a second import makes a duplicate profile), then
@@ -4584,6 +4630,7 @@ print_config_template () {
 #TERMINAL_LOGGING=true          # Terminal.app and Ghostty (default on): record each session with script to ~/.ussuri/logs (one file per session). It records everything printed, secrets included. false turns it off
 #ITERM_LOGGING=true             # iTerm2 (macOS, default on): turn on session logging for the default profile (Automatically Log, Plain Text Logging). Not changed while iTerm2 is running
 #ITERM2_THEME=Chalk             # iTerm2 (macOS, default Chalk):the colour scheme from the iTerm2-Color-Schemes clone (schemes/NAME.itermcolors) written into the default profile, once per name, while iTerm2 is not running. Empty leaves the colours alone
+#ITERM2_FONT="FiraCodeNF-Reg 12"  # iTerm2 (macOS, default): the default profile's Normal Font, PostScript name and size. Written while iTerm2 is not running, once per value. Empty leaves the font alone
 #TERMINAL_THEME=Chalk           # Terminal.app (macOS, default Chalk): clone macos-terminal-themes into ~/.ussuri in Terminal.app, then import themes/NAME.terminal once and make it the default profile. Empty turns this off
 #ITERM2_THEMES=true             # iTerm2 (default on): clone the iTerm2-Color-Schemes repository into ~/.ussuri/iterm2-color-schemes in the background, if it is not there (ITERM2_THEMES_URL and ITERM2_THEMES_REF set the source and a pin)
 #ITERM2_SHELL_INTEGRATION=true  # iTerm2 (default on): when iTerm2 is the terminal, source ~/.iterm2_shell_integration.zsh, installing it first if missing (downloads the installer and runs it; set ITERM2_INSTALL_SHA256 to check it)
@@ -6563,6 +6610,7 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
   phase iterm_themes check_iterm_themes
   phase iterm_theme check_iterm_theme
   phase terminal_theme check_terminal_themes
+  phase iterm_font check_iterm_font
 
   if [[ "${DO_POSH_CHECK}" = "true" ]]; then
     phase posh check_posh_config

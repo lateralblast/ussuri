@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.4.0] - 2026-12-05
+
+### Added
+
+- `ITERM2_FONT` (default `FiraCodeNF-Reg 12`): the default iTerm2 profile's Normal Font, in iTerm2's own form (PostScript name and size). Written while iTerm2 is not running, once per value. The original is kept in `~/.ussuri/iterm2-before-font.plist`. An empty value leaves the font alone.
+
+### Changed
+
+- `TERMINAL_FONT` (`FiraCodeNF-Reg`, with `TERMINAL_FONT_SIZE` 12) is now documented in the config template as the Fira Code Nerd Font Regular default.
+
 ## [2.3.9] - 2026-12-05
 
 ### Added
