@@ -41,6 +41,7 @@ Fund me here: https://ko-fi.com/richardatlateralblast
 - [Packages](#packages)
   - [macOS: formulae, casks and taps](#macos-formulae-casks-and-taps)
   - [Linux](#linux)
+  - [Required packages](#required-packages)
   - [Local files, profiles and machines](#local-files-profiles-and-machines)
   - [Unattended installs](#unattended-installs)
   - [Installers and pinning](#installers-and-pinning)
@@ -750,6 +751,90 @@ Set `PKG_MANAGER` to override it, such as `nix` on Ubuntu. Root is obtained with
 are root, and nix is never run as root. apt gets its index refreshed once before the first install, and pacman is run with `-S --needed`,
 never `-Sy`. The dnf, apk and nix lists are a conservative subset of the apt one, so edit them to taste. The nix installed-package list is
 read from `nix profile list`, which changed format in Nix 2.20, so both are handled on a best effort basis.
+
+### Required packages
+
+These are the packages the shipped lists install, as of 2.5.2, grouped by list. Your own additions go in the
+`local.<ext>` layers, and `!name` takes one of these away (see below). Installed packages that are in no list are shown
+by `--drift packages`. This section is a copy of `files/packages`, so update it when a shipped list changes.
+
+#### Crates (cargo install)
+
+`cargo.crates`, 1 crate: xcp. Installed with `cargo install --locked` on macOS and Linux once cargo is there
+(`INSTALL_RUSTUP=true` sets rustup up). No package manager in the lists provides it, so it is the only entry installed this way.
+
+#### macOS: Homebrew formulae
+
+`macos.brew`, 99 packages:
+
+ansible, ansible-lint, ansifilter, autoconf, automake, bat, bash, bpytop, btop, bzip2, ca-certificates, choose-rust,
+cmake, cpio, cpufetch, curl, docker, dos2unix, dysk, exiftool, eza, fclones, fd, ffmpeg, flac, fortune, fzf, gcc,
+gettext, ghostscript, giflib, git, git-delta, git-lfs, gmp, gnu-getopt, gnu-sed, gnutls, go, grep, htop, jpeg-turbo,
+jpeg-xl, jq, jql, imagemagick, kshitijl/tap/psychic, lame, lego, lftp, libarchive, libheif, libogg, libpng, libvirt,
+libvirt-glib, libvirt-python, libvorbis, libxml2, libyaml, lsd, lua, lz4, lzo, mpg123, netpbm, openssh, openssl@3,
+opentofu, osinfo-db, osx-cpu-temp, p7zip, pwgen, python@3.12, qemu, ripgrep, rpm2cpio, ruby, ruby-build, rust, sd,
+sha2, shellcheck, socat, sqlite, tailspin, tcl-tk, tesseract, tmux, tree, virt-manager, wget, xorriso, x264, x265, xz,
+yamllint, zoxide, zsh
+
+#### macOS: casks
+
+`macos.cask`, 4 packages:
+
+blackhole-2ch, multipass, utm, xquartz
+
+#### Ubuntu: apt
+
+`ubuntu.apt`, 65 packages:
+
+ansible, ansible-lint, autoconf, automake, bat, bash, bpytop, btop, bzip2, ca-certificates, cmake, cpio, cpufetch,
+curl, docker-ce, dos2unix, exiftool, eza, fd-find, ffmpeg, flac, fortune-mod, fzf, gcc, gettext, ghostscript, git,
+git-delta, git-lfs, htop, jq, imagemagick, lame, lego, lftp, libimage-exiftool-perl, libxml2, libyaml-dev, lsd, lz4,
+mpg123, osinfo-db, p7zip, pwgen, python3, ripgrep, rpm2cpio, ruby, ruby-build, sd, shellcheck, socat, tailspin, tcl,
+tk, tmux, tree, virt-manager, wget, xorriso, x264, x265, yamllint, zoxide, zsh
+
+#### Arch: pacman
+
+`arch.pacman`, 66 packages:
+
+ansible, ansible-lint, autoconf, automake, bat, bash, bpytop, btop, bzip2, ca-certificates, choose, cmake, cpio,
+cpufetch, curl, docker, dos2unix, dysk, perl-image-exiftool, eza, fd, ffmpeg, flac, fortune-mod, fzf, gcc, gettext,
+ghostscript, git, git-delta, git-lfs, htop, jq, imagemagick, lame, lego, lftp, libxml2, libyaml, lsd, lz4, mpg123,
+osinfo-db, 7zip, pwgen, python, ripgrep, rpm-tools, ruby, ruby-build, sd, shellcheck, socat, tailspin, tcl, tk, tmux,
+tree, virt-manager, wget, libisoburn, x264, x265, yamllint, zoxide, zsh
+
+#### EndeavourOS: pacman
+
+`endeavouros.pacman`, 66 packages:
+
+ansible, ansible-lint, autoconf, automake, bat, bash, bpytop, btop, bzip2, ca-certificates, choose, cmake, cpio,
+cpufetch, curl, docker, dos2unix, dysk, perl-image-exiftool, eza, fd, ffmpeg, flac, fortune-mod, fzf, gcc, gettext,
+ghostscript, git, git-delta, git-lfs, htop, jq, imagemagick, lame, lego, lftp, libxml2, libyaml, lsd, lz4, mpg123,
+osinfo-db, 7zip, pwgen, python, ripgrep, rpm-tools, ruby, ruby-build, sd, shellcheck, socat, tailspin, tcl, tk, tmux,
+tree, virt-manager, wget, libisoburn, x264, x265, yamllint, zoxide, zsh
+
+#### Fedora: dnf
+
+`fedora.dnf`, 41 packages:
+
+ansible, autoconf, automake, bash, bat, btop, bzip2, ca-certificates, cmake, cpio, curl, dos2unix, eza, fd-find, fzf,
+gcc, gettext, ghostscript, git, git-delta, git-lfs, htop, jq, lsd, lz4, ImageMagick, perl-Image-ExifTool, python3,
+ripgrep, ruby, shellcheck, socat, tcl, tk, tmux, tree, wget, xorriso, yamllint, zoxide, zsh
+
+#### Alpine: apk
+
+`alpine.apk`, 38 packages:
+
+ansible, autoconf, automake, bash, bat, btop, bzip2, ca-certificates, cmake, cpio, curl, dos2unix, eza, fd, fzf, gcc,
+gettext, ghostscript, git, git-lfs, htop, jq, lz4, imagemagick, python3, ripgrep, ruby, shellcheck, socat, tcl, tk,
+tmux, tree, wget, xorriso, yamllint, zoxide, zsh
+
+#### Nix
+
+`nix.nix`, 42 packages:
+
+ansible, autoconf, automake, bash, bat, btop, bzip2, cmake, cpio, curl, delta, dos2unix, exiftool, eza, fd, ffmpeg,
+fzf, gcc, gettext, ghostscript, git, git-lfs, htop, imagemagick, jq, lz4, lsd, p7zip, python3, ripgrep, ruby, sd,
+shellcheck, socat, tailspin, tmux, tree, wget, xorriso, yamllint, zoxide, zsh
 
 ### Local files, profiles and machines
 
