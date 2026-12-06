@@ -32,6 +32,7 @@ ruby
 sd
 shellcheck
 socat
+tailspin
 tmux
 tree
 wget

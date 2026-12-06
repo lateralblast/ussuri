@@ -51,6 +51,7 @@ ruby-build
 sd
 shellcheck
 socat
+tailspin
 tcl
 tk
 tmux

@@ -83,6 +83,7 @@ sha2
 shellcheck
 socat
 sqlite
+tailspin
 tcl-tk
 tesseract
 tmux
