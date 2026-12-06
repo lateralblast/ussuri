@@ -4084,6 +4084,43 @@ atuin_state () {
     zsh -c 'src="$1"; shift; source "${src}" > /dev/null 2>&1; print -r -- "flags=[${ATUIN_INIT_FLAGS:-none}]"' zsh "${SCRIPT}"
 }
 
+test_cargo_crates () {
+  new_home
+  local stamp="${H}/.ussuri/cargo.crates.sum"
+  check "xcp is in cargo.crates (not in any OS package list)" "$( grep -c -x 'xcp' "${ROOT}/files/packages/cargo.crates" )" "1"
+  check "xcp is in no OS package list" "$( local f n=0; for f in "${ROOT}"/files/packages/*.{apt,pacman,dnf,apk,nix,brew}(N); do grep -q -x 'xcp' "${f}" && n=$(( n + 1 )); done; print -r -- "${n}" )" "0"
+  # No cargo yet: nothing is run, and nothing is stamped, so the next login tries again
+  run -P > /dev/null 2>&1
+  check "without cargo, a login runs no cargo command" "$( calls 'cargo' )" "0"
+  check "and leaves no stamp, so it is tried again once cargo is there" "$( [[ -f "${stamp}" ]] && echo yes || echo no )" "no"
+  # cargo appears (as rustup would leave it): xcp is installed into CARGO_HOME/bin and stamped
+  cat > "${STUBS}/cargo" << EOF
+#!/bin/sh
+echo "cargo \$*" >> ${LOG}
+if [ "\$1" = install ]; then
+  mkdir -p ${H}/.cargo/bin
+  printf '#!/bin/sh\nexit 0\n' > ${H}/.cargo/bin/\$3
+  chmod +x ${H}/.cargo/bin/\$3
+fi
+exit 0
+EOF
+  chmod +x "${STUBS}/cargo"
+  run -P > /dev/null 2>&1
+  check "with cargo, xcp is installed with --locked" "$( calls 'cargo install --locked xcp' )" "1"
+  check "and the binary is in ~/.cargo/bin" "$( [[ -x "${H}/.cargo/bin/xcp" ]] && echo yes || echo no )" "yes"
+  check "and the list is stamped" "$( [[ -f "${stamp}" ]] && echo yes || echo no )" "yes"
+  # A later login with the list unchanged runs nothing
+  : > "${LOG}"
+  run -P > /dev/null 2>&1
+  check "a login with the list unchanged does not run cargo" "$( calls 'cargo' )" "0"
+  # Removing the binary (and so the crate) is put back on the next login that finds the stamp stale
+  rm -f "${H}/.cargo/bin/xcp" "${stamp}"
+  : > "${LOG}"
+  run -P > /dev/null 2>&1
+  check "a crate that is missing again is reinstalled" "$( calls 'cargo install --locked xcp' )" "1"
+  rm -f "${STUBS}/cargo"
+}
+
 test_atuin_is_opt_in () {
   new_home
   local f

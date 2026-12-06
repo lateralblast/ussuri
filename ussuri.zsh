@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.5.1
+# Version: 2.5.2
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -3841,6 +3841,40 @@ check_linux_packages () {
   process_package_list "check_linux_package"
 }
 
+# Crates the package lists can't provide, installed with cargo. files/packages/cargo.crates (and
+# local.crates) names one crate per line, and each one is installed when its command is not in
+# ~/.cargo/bin yet. This needs cargo (INSTALL_RUSTUP=true sets rustup up, and the next login runs this).
+# It is stamped like the package lists, so a login only runs cargo when the list changes or a crate failed.
+
+check_cargo_crates () {
+  have_lock || return
+  # Follows the package manager switch of the system: INSTALL_BREW on macOS, INSTALL_PKG on Linux
+  if is_osx; then
+    [[ "${INSTALL_BREW}" = "true" ]] || return
+  else
+    [[ "${INSTALL_PKG}" = "true" ]] || return
+  fi
+  local CRATES_FILE="${WORK_DIR}/files/packages/cargo.crates" CRATE CARGO_BIN CRATE_MISSING="false"
+  package_list_changed "${CRATES_FILE}" || return 0
+  read_required_list "${CRATES_FILE}"
+  (( ${#REQUIRED_LIST} )) || return 0
+  if (( ! $+commands[cargo] )); then
+    verbose_message "cargo is not installed, so the crates in cargo.crates wait for it (INSTALL_RUSTUP=true sets up rustup)"
+    return 0
+  fi
+  CARGO_BIN="${CARGO_HOME:-${HOME_DIR}/.cargo}/bin"
+  for CRATE in "${REQUIRED_LIST[@]}"; do
+    if [[ ! -x "${CARGO_BIN}/${CRATE}" ]]; then
+      notice_message "Installing crate ${CRATE}"
+      execute_command "cargo install --locked ${(q)CRATE}" "show"
+      [[ -x "${CARGO_BIN}/${CRATE}" ]] || CRATE_MISSING="true"
+    fi
+  done
+  if [[ "${CRATE_MISSING}" = "false" ]]; then
+    execute_command "echo ${(q)PACKAGE_SUM} > ${(q)PACKAGE_STAMP}"
+  fi
+}
+
 # Find the brew binary and its prefix
 
 find_brew () {
@@ -5862,6 +5896,7 @@ check_package_config () {
   if is_linux; then
     check_linux_packages
   fi
+  check_cargo_crates
 }
 
 # Check CPPFLAGS
