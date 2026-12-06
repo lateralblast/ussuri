@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `sd` and `tailspin` are required packages on macOS (Homebrew), Ubuntu, Arch, EndeavourOS, Fedora and Nix, as `lsd` is. Alpine's list does not have them: no Alpine package was confirmed.
+- `sd` and `tailspin` are required packages on macOS (Homebrew), Ubuntu, Arch, EndeavourOS and Nix, as `lsd` is. Fedora's and Alpine's lists do not have them: the Fedora repositories do not have either (CI's package name check fails on them), and no Alpine package was confirmed.
 - `files/packages/cargo.crates` (and `local.crates`) lists crates to install with `cargo install --locked` when their command is not in `~/.cargo/bin`, for packages no package manager provides. It needs cargo (`INSTALL_RUSTUP=true`), and is stamped like the package lists. `xcp` is the first crate.
 
 ## [2.5.1] - 2026-12-05
