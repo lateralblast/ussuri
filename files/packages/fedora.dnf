@@ -28,6 +28,7 @@ perl-Image-ExifTool
 python3
 ripgrep
 ruby
+sd
 shellcheck
 socat
 tcl

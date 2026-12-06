@@ -47,6 +47,7 @@ ripgrep
 rpm2cpio
 ruby
 ruby-build
+sd
 shellcheck
 socat
 tcl

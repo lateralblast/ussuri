@@ -29,6 +29,7 @@ p7zip
 python3
 ripgrep
 ruby
+sd
 shellcheck
 socat
 tmux

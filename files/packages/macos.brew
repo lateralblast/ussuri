@@ -78,6 +78,7 @@ rpm2cpio
 ruby
 ruby-build
 rust
+sd
 sha2
 shellcheck
 socat
