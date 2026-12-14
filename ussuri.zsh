@@ -1835,6 +1835,7 @@ set_all_defaults () {
   set_env "DO_UNLINK"           "false"
   set_env "DO_BACKUPS"          "false"
   set_env "DO_DEFAULTS_UNDO"    "false"
+  set_env "DO_DETAILS"          "false"
   set_env "JOURNAL_FILE"        "${WORK_DIR}/defaults.journal"
   set_env "DO_DRIFT"            "false"
   set_env "DO_GNOME_DEFAULTS"   "false"
@@ -2327,6 +2328,7 @@ print_help () {
   help_row "-R" "--rollback [N|update]" "Restore .zshrc backup N, or undo --update"  "newest"
   help_row "-X" "--uninstall"      "Restore the .zshrc from before ussuri"
   help_row "-J" "--defaults-undo [N|list]" "Undo a run of defaults changes"   "newest"
+  help_row ""   "--details"        "With --defaults-undo list, show each setting in the runs"
   help_row "-u" "--unlink"         "Unlink the dotfiles"
 
   help_heading "Settings (${CONFIG_FILE})"
@@ -2536,6 +2538,34 @@ journal_when () {
   print -r -- "${1[7,10]}-${1[4,5]}-${1[1,2]} ${1[12,13]}:${1[15,16]}:${1[18,19]}"
 }
 
+# --details: the settings of one run, each with what it was before, what the script set it to, and what it is
+# now (as set, changed since, or no longer set). Reads only, and uses the journal read by read_journal
+
+print_journal_details () {
+  local run="$1" i line state cur was dom key otype oval nval
+  local fields
+  for (( i = 1; i <= ${#JOURNAL_ENTRIES}; i++ )); do
+    line="${JOURNAL_ENTRIES[i]}"
+    fields=( "${(@ps:\t:)line}" )
+    [[ "${fields[1]}" = "${run}" ]] || continue
+    dom="${(Q)fields[2]}"
+    key="${(Q)fields[3]}"
+    otype="${(Q)fields[4]}"
+    oval="${(Q)fields[5]}"
+    nval="${(Q)fields[6]}"
+    was="${oval} (${otype})"
+    [[ "${otype}" = "__unset__" ]] && was="not set"
+    if ! cur=$( defaults read "${dom}" "${key}" 2> /dev/null ); then
+      state="no longer set"
+    elif [[ "${cur}" = "${nval}" ]]; then
+      state="as set"
+    else
+      state="changed since, now ${cur}"
+    fi
+    printf '       %s %s: %s -> %s (%s)\n' "${dom}" "${key}" "${was}" "${nval}" "${state}"
+  done
+}
+
 print_journal_runs () {
   local i n=1
   if ! read_journal || (( ! ${#JOURNAL_ACTIVE} )); then
@@ -2545,6 +2575,9 @@ print_journal_runs () {
   print -r -- "  #  Saved                Changed"
   for (( i = ${#JOURNAL_ACTIVE}; i >= 1; i-- )); do
     printf '%3d  %s  %d settings\n' "${n}" "$( journal_when "${JOURNAL_ACTIVE[i]}" )" "${JOURNAL_COUNT[${JOURNAL_ACTIVE[i]}]}"
+    if [[ "${DO_DETAILS}" = "true" ]]; then
+      print_journal_details "${JOURNAL_ACTIVE[i]}"
+    fi
     n=$(( n + 1 ))
   done
   print -r -- "Undo one with --defaults-undo N (1 is the newest). --dryrun shows what it would do."
@@ -6024,7 +6057,7 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
       --title -5
       --export -2       --import -3
       --selftest -6
-      --runs -7
+      --runs -7         --details -8
     )
     SWITCHES=()
     SWITCH_VALUE="false"
@@ -6088,7 +6121,7 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
       esac
     done
     set -- "${SWITCHES[@]}"
-    if ! zparseopts -D -F -a OPTS -- a A b B c C d D e E: f F g: G: h H: i I j J: k K l: L M: n m: N o O P p q+: Q+: r R: s S: t T u U v V w+: W: x X y Y z Z: 2: 3: 4 5: 6 7: || (( $# )); then
+    if ! zparseopts -D -F -a OPTS -- a A b B c C d D e E: f F g: G: h H: i I j J: k K l: L M: n m: N o O P p q+: Q+: r R: s S: t T u U v V w+: W: x X y Y z Z: 2: 3: 4 5: 6 7: 8 || (( $# )); then
       print_help
       release_lock
       exit 1
@@ -6366,6 +6399,10 @@ if [[ ! "${CALLER}" =~ "X11|Antigravity" ]]; then
         -7)
           TIMING_RUNS="${OPTS[2]}"
           shift 2 OPTS
+          ;;
+        -8)
+          DO_DETAILS="true"
+          shift OPTS
           ;;
         -z)
           DO_ZINIT_CHECK="true"

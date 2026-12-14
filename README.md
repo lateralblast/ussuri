@@ -230,6 +230,7 @@ Install, update and undo
   -R, --rollback [N|update]       Restore .zshrc backup N, or undo --update      (default: newest)
   -X, --uninstall                 Restore the .zshrc from before ussuri
   -J, --defaults-undo [N|list]    Undo a run of defaults changes                 (default: newest)
+      --details                   With --defaults-undo list, show each setting in the runs
   -u, --unlink                    Unlink the dotfiles
 
 Settings (~/.ussuri/config)
@@ -995,8 +996,13 @@ recorded). A run is one apply.
 
 ```
 ./ussuri.zsh --defaults-undo list
+./ussuri.zsh --defaults-undo list --details
 ./ussuri.zsh --defaults-undo [N]
 ```
+
+`--details` with `list` adds each setting in the runs under its run: the domain and key, what it was before (with its type, or `not set`),
+what the script set it to, and whether it is still that (`as set`), has been changed since (with its current value), or is no longer set.
+It reads the defaults and changes nothing.
 
 `list` shows the runs, and `--defaults-undo` puts back the newest (or the Nth newest, 1 being the newest), each setting exactly as it was,
 with the same type, or deleted if it was not set. A setting you changed yourself since is left alone and reported, as is one whose previous

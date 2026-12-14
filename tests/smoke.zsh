@@ -3205,6 +3205,25 @@ test_defaults_undo_runs () {
   use_plain_defaults
 }
 
+test_defaults_undo_details () {
+  new_home; use_typed_defaults; seed_defaults
+  EXTRA_ENV=( "${UNDO_ENV[@]}" )
+  run --defaults > /dev/null 2>&1
+  local out
+  out=$( run --defaults-undo list 2>&1 )
+  check "without --details the list has no per-setting lines" "$( print -r -- "${out}" | grep -c -F -- ' -> ' )" "0"
+  out=$( run --defaults-undo list --details 2>&1 )
+  check "--details shows the old value, type, new value and state of each setting" "$( print -r -- "${out}" | grep -c -F 'com.apple.dock tilesize: 48 (integer) -> 32 (as set)' )" "1"
+  check "a boolean shows its old value as stored" "$( print -r -- "${out}" | grep -c -F 'com.apple.finder ShowPathbar: 0 (boolean) -> 1 (as set)' )" "1"
+  check "a setting that was not set before shows not set" "$( print -r -- "${out}" | grep -c -F ' not set -> ' | awk '{print ($1 > 0) ? "yes" : "no"}' )" "yes"
+  sed -i.bak 's/^com.apple.dock|tilesize|integer|.*/com.apple.dock|tilesize|integer|40/' "${DEFAULTS_DB}"
+  out=$( run --defaults-undo list --details 2>&1 )
+  check "a setting changed since the run says so, with the value it has now" "$( print -r -- "${out}" | grep -c -F 'tilesize: 48 (integer) -> 32 (changed since, now 40)' )" "1"
+  check "--details changes nothing" "$( grep -c '^com.apple.dock|tilesize|integer|40$' "${DEFAULTS_DB}" )" "1"
+  EXTRA_ENV=()
+  use_plain_defaults
+}
+
 test_defaults_undo_safety () {
   new_home; use_typed_defaults; seed_defaults
   EXTRA_ENV=( "${UNDO_ENV[@]}" )
