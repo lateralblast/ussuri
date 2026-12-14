@@ -3205,6 +3205,30 @@ test_defaults_undo_runs () {
   use_plain_defaults
 }
 
+test_menu_bar_spacing () {
+  new_home; use_typed_defaults; seed_defaults
+  EXTRA_ENV=( "${UNDO_ENV[@]}" )
+  run --defaults > /dev/null 2>&1
+  check "the menu bar spacing is 2 points by default" "$( grep -c '^NSGlobalDomain|NSStatusItemSpacing|integer|2$' "${DEFAULTS_DB}" )" "1"
+  check "and the selection padding is 2 points by default" "$( grep -c '^NSGlobalDomain|NSStatusItemSelectionPadding|integer|2$' "${DEFAULTS_DB}" )" "1"
+  check "SystemUIServer is restarted when they change" "$( calls 'killall SystemUIServer' )" "1"
+  check "and the run can be undone like any other setting" "$( run --defaults-undo list 2>&1 | grep -c -E '^ +1 +[0-9]{4}-' )" "1"
+
+  new_home; use_typed_defaults; seed_defaults
+  EXTRA_ENV=( "${UNDO_ENV[@]}" MENU_BAR_SPACING=10 MENU_BAR_PADDING=0 )
+  run --defaults > /dev/null 2>&1
+  check "MENU_BAR_SPACING and MENU_BAR_PADDING change the values" "$( grep -c -E '^NSGlobalDomain\|NSStatusItem(Spacing\|integer\|10|SelectionPadding\|integer\|0)$' "${DEFAULTS_DB}" )" "2"
+
+  new_home; use_typed_defaults; seed_defaults
+  EXTRA_ENV=( "${UNDO_ENV[@]}" MENU_BAR_SPACING=wide )
+  local out
+  out=$( run --defaults 2>&1 )
+  check "a spacing that is not a whole number is reported and the default is used" "$( print -r -- "${out}" | grep -c 'MENU_BAR_SPACING "wide" is not a whole number' )" "1"
+  check "and the default is written" "$( grep -c '^NSGlobalDomain|NSStatusItemSpacing|integer|2$' "${DEFAULTS_DB}" )" "1"
+  EXTRA_ENV=()
+  use_plain_defaults
+}
+
 test_defaults_undo_details () {
   new_home; use_typed_defaults; seed_defaults
   EXTRA_ENV=( "${UNDO_ENV[@]}" )

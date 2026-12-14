@@ -1483,6 +1483,19 @@ set_osx_nsglobal_defaults () {
   set_osx_default     "NSGlobalDomain"                    "WebKitDeveloperExtras"                       "bool"    "true"
   set_osx_default     "NSGlobalDomain"                    "AppleMeasurementUnits"                       "string"  "Centimeters"
   set_osx_default     "NSGlobalDomain"                    "AppleLocale"                                 "string"  "en_AU@currency=AUD"
+  # Space between menu bar icons, and the padding around each one when it is selected, in points
+  set_env "MENU_BAR_SPACING" "2"
+  set_env "MENU_BAR_PADDING" "2"
+  if [[ ! "${MENU_BAR_SPACING}" == <-> ]]; then
+    echo "Warning:        MENU_BAR_SPACING \"${MENU_BAR_SPACING}\" is not a whole number of points, using 2"
+    MENU_BAR_SPACING="2"
+  fi
+  if [[ ! "${MENU_BAR_PADDING}" == <-> ]]; then
+    echo "Warning:        MENU_BAR_PADDING \"${MENU_BAR_PADDING}\" is not a whole number of points, using 2"
+    MENU_BAR_PADDING="2"
+  fi
+  set_osx_default     "NSGlobalDomain"                    "NSStatusItemSpacing"                         "int"     "${MENU_BAR_SPACING}"
+  set_osx_default     "NSGlobalDomain"                    "NSStatusItemSelectionPadding"                "int"     "${MENU_BAR_PADDING}"
 }
 
 # Set OSX Safari defaults
@@ -2664,6 +2677,7 @@ do_defaults_undo () {
     UNDO_DONE=$(( UNDO_DONE + 1 ))
     [[ "${dom}" =~ "finder" ]] && set_env "RESTART_FINDER" "true" "force"
     [[ "${dom}" =~ "dock" ]] && set_env "RESTART_DOCK" "true" "force"
+    [[ "${key}" =~ "StatusItem" ]] && set_env "RESTART_UISERVER" "true" "force"
   done
   print -r -- "${restore_word} ${UNDO_DONE} of ${UNDO_TOTAL} settings from the run of ${when}${${UNDO_SKIPPED#0}:+; ${UNDO_SKIPPED} skipped}"
   # With --confirm some may have been declined, so the run is left to be undone again
@@ -2709,7 +2723,11 @@ set_osx_default () {
     fi
     if [[ "${D_DOMAIN}" =~ "dock" ]]; then
       set_env "RESTART_DOCK" "true" "force"
-    fi 
+    fi
+    # The menu bar's item spacing is read by SystemUIServer
+    if [[ "${D_PARAM}" =~ "StatusItem" ]]; then
+      set_env "RESTART_UISERVER" "true" "force"
+    fi
     verbose_message "Defaults domain \"${D_DOMAIN}\" parameter \"${D_PARAM}\" to \"${D_VALUE}\"" "set"
     # What it was (type and value, or not set) is kept so --defaults-undo can put it back
     D_OLD_TYPE="__unset__"
@@ -4732,6 +4750,8 @@ print_config_template () {
 #DO_HISTORY=false           # leave history settings to the system
 #HISTORY_SIZE=50000         # lines kept in memory and in the history file
 #TRANSMISSION_BLOCKLIST_URL=https://example.com/list.p2p.gz   # a .p2p (or .gz) blocklist for Transmission (OS X)
+#MENU_BAR_SPACING=2        # macOS: points between menu bar icons, applied with the OS X defaults (whole number)
+#MENU_BAR_PADDING=2        # macOS: points of padding around a menu bar icon when it is selected (whole number)
 
 # Components (true or false)
 #INSTALL_ZINIT=true

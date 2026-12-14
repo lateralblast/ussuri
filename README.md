@@ -438,6 +438,8 @@ text. Under `--dryrun` nothing is written, but `--get` in the same run shows the
 | `GO_HOME` | `~/go` | GOPATH, set and added to PATH if the directory exists |
 | `DO_CACHE_INIT` | true | cache the output of tool init commands |
 | `DEFAULTS_MAX_AGE` | 7 | days before the OS X defaults are applied again on a login |
+| `MENU_BAR_SPACING` | 2 | macOS: points between menu bar icons (whole number) |
+| `MENU_BAR_PADDING` | 2 | macOS: points of padding around a selected menu bar icon (whole number) |
 | `UPDATE_HINT` | false | once a day, check for a newer version in the background |
 | `USSURI_CONFIG` | `~/.ussuri/config` | the config file |
 | `DOCTOR_MAX_BACKUPS` | 10 | `--doctor` warns when there are more `.zshrc` backups than this |
@@ -988,7 +990,9 @@ The groups below are applied in this order. Each is a `set_osx_*_defaults` funct
   page is `about:blank`.
 - **Global settings** (`set_osx_nsglobal_defaults`): fast key repeat (`KeyRepeat` 1, `InitialKeyRepeat` 10); no delay on toolbar rollovers
   or window resizing; automatic capitalisation, dash, period and quote substitution off; no animated focus ring; metric units with
-  centimetres; save and print panels expanded by default; WebKit developer extras on; and the locale set to `en_AU` with AUD currency.
+  centimetres; save and print panels expanded by default; WebKit developer extras on; the locale set to `en_AU` with AUD currency; and
+  the menu bar's icon spacing (`NSStatusItemSpacing`, `MENU_BAR_SPACING`, default 2 points) and selection padding
+  (`NSStatusItemSelectionPadding`, `MENU_BAR_PADDING`, default 2 points). Changing either restarts SystemUIServer.
 
 **Undoing.** Every setting the script changes is recorded in `~/.ussuri/defaults.journal` (what it was before, with its type, or that it was
 not set, and what it was set to), once a read back shows the write took effect (a write that was declined, refused or ignored isn't
