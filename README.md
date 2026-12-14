@@ -956,12 +956,38 @@ gets them with `-P`. It needs a terminal to ask on, so without `--yes` or `--dry
 
 ### macOS defaults
 
-A login (or `-D`, or `-A`) applies a set of OS X defaults, read first so that only what differs is written: Finder, Dock (including hot
-corners), screen capture, key repeat and other global settings, Safari, the App Store and software update, and a few apps' debug menus, with
-the Library folder unhidden. `TORRENT_DIR` and `SCREENSHOT_LOCATION` set two of the paths. The Dock, Finder and SystemUIServer are restarted
-if a change needs it. Reading about a hundred settings takes over a second, so on a login they are only applied when the script has changed
-since the last time, after `DEFAULTS_MAX_AGE` days, or when asked for (`-D`, `--force`), tracked by `~/.ussuri/defaults.stamp`. The list is
-in the script (`set_osx_*_defaults`).
+A login (or `-D`, or `-A`) applies a set of OS X defaults, read first so that only what differs is written. `TORRENT_DIR` and
+`SCREENSHOT_LOCATION` set two of the paths. The Dock, Finder and SystemUIServer are restarted if a change needs it. Reading about a hundred
+settings takes over a second, so on a login they are only applied when the script has changed since the last time, after `DEFAULTS_MAX_AGE`
+days, or when asked for (`-D`, `--force`), tracked by `~/.ussuri/defaults.stamp`.
+
+The groups below are applied in this order. Each is a `set_osx_*_defaults` function in the script.
+
+- **Library folder** (`set_osx_file_state`): clears the hidden flag on `~/Library`, so it shows in Finder. This is a file flag, not a
+  default, so it is not journalled.
+- **Finder** (`set_osx_finder_defaults`): shows all files, the path bar and the status bar; shows hard drives, external drives, mounted
+  servers and removable media on the desktop; no warning when a file extension changes; list view as the default style; no window
+  animations; a window opens for a new removable disk; a zero delay for spring-loaded folders; no Time Machine prompt for new disks; no
+  `.DS_Store` files on network or USB volumes; disk images open on mount.
+- **Dock** (`set_osx_dock_defaults`): on the bottom, 32 pixel icons, not auto-hidden (when shown it appears after 0.2 s with a 0.5 s
+  animation), no recent apps, scale as the minimise effect. Hot corners: top left starts the screen saver, top right is Mission Control,
+  bottom left is Desktop, bottom right is application windows. None use a modifier key.
+- **Screen capture** (`set_osx_screencapture_defaults`): screenshots as PNG, without the window shadow, with the date in the file name and
+  a thumbnail. They are saved to `SCREENSHOT_LOCATION` (default `~/Pictures/Screenshots`), which is created if missing.
+- **Transmission** (`set_osx_transmission_defaults`): no prompts for downloads, magnet links, donations or legal notices; incomplete
+  downloads go to `TORRENT_DIR` (default `~/Downloads/transmission`); the `.torrent` file is deleted once added; a random port; and the
+  blocklist is set to Bluetack's Level 1 list from `TRANSMISSION_BLOCKLIST_URL`, auto-updated. See the Transmission blocklist section below.
+- **App Store and software update** (`set_osx_update_defaults`): App Store automatic updates; Software Update checks daily, downloads
+  automatically, and installs critical updates; config data is installed; and the App Store's debug menu and web inspector are on.
+- **Utilities** (`set_osx_app_defaults`): the debug menus in Disk Utility (with advanced image options) and Address Book; the print queue
+  app quits when a job finishes; and on macOS releases before 25, System Settings does not restore its windows when reopened.
+- **Safari** (`set_osx_safari_defaults`): for both Safari and Safari Technology Preview, extension updates are automatic, the Develop and
+  internal debug menus and the web inspector are on, fraudulent-site warnings are on, Do Not Track is sent, search suggestions and
+  universal search are off, inline media playback is off, pop-ups are blocked, safe downloads are not opened automatically, and the home
+  page is `about:blank`.
+- **Global settings** (`set_osx_nsglobal_defaults`): fast key repeat (`KeyRepeat` 1, `InitialKeyRepeat` 10); no delay on toolbar rollovers
+  or window resizing; automatic capitalisation, dash, period and quote substitution off; no animated focus ring; metric units with
+  centimetres; save and print panels expanded by default; WebKit developer extras on; and the locale set to `en_AU` with AUD currency.
 
 **Undoing.** Every setting the script changes is recorded in `~/.ussuri/defaults.journal` (what it was before, with its type, or that it was
 not set, and what it was set to), once a read back shows the write took effect (a write that was declined, refused or ignored isn't
