@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [2.5.3] - 2026-12-14
+
+### Added
+
+- `--details` with `--defaults-undo list` shows each setting in a run: what it was before (with its type), what the script set it to, and whether it is still that, has changed since (with its current value), or is no longer set. It only reads.
+- The menu bar's icon spacing and selection padding are set by the OS X defaults: `NSStatusItemSpacing` from `MENU_BAR_SPACING` (default 2 points) and `NSStatusItemSelectionPadding` from `MENU_BAR_PADDING` (default 2 points). Both are journalled, so `--defaults-undo` puts them back, and changing either restarts SystemUIServer. A value that is not a whole number is reported and the default is used.
+
 ## [2.5.2] - 2026-12-06
 
 ### Added

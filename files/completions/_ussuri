@@ -71,6 +71,8 @@ _ussuri_settings () {
     ITERM2_THEME
     ITERM2_THEMES
     TERMINAL_THEME
+    MENU_BAR_PADDING
+    MENU_BAR_SPACING
     TERMINAL_TITLE
     TRANSMISSION_BLOCKLIST_URL
     UPDATE_HINT
@@ -175,6 +177,7 @@ _ussuri () {
     '--title[set this window'"'"'s title and do nothing else]:title:' \
     '--selftest[check the plugin lists in a throwaway home and report]' \
     '--runs[time N logins and report the median of each step]:logins:' \
+    '--details[with --defaults-undo list, show each setting in the runs]' \
     '--export[write your config, local lists and dotfiles to a file]:: :_files' \
     '--import[read an export back, keeping what it replaces]:export file:_files' \
     '*:: :_nothing'

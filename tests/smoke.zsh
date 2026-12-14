@@ -586,6 +586,12 @@ test_version_numbering () {
   if (( rc )); then
     print -r -- "${out}" | grep FAIL | sed 's/^/        /'
   fi
+  # tests/version-increment.zsh checks the newest version is the one after the release before it (2.5.2 -> 2.5.3, not 2.6.0)
+  out=$( zsh "${ROOT}/tests/version-increment.zsh" 2>&1 ); rc=$?
+  check "the newest version is the next one after the last release (tests/version-increment.zsh)" "${rc}" "0"
+  if (( rc )); then
+    print -r -- "${out}" | grep FAIL | sed 's/^/        /'
+  fi
 }
 
 test_version () {

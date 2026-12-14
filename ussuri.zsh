@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 #
-# Version: 2.5.2
+# Version: 2.5.3
 #
 # License: CC BY-NC-SA 4.0
 # https://creativecommons.org/licenses/by-nc-sa/4.0/
